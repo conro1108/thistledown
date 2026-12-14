@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Overgrown — a cozy pixel-art tactics roguelike that secretly teaches chess.
 DESIGN.md is the source of truth for game design; PLAN.md tracks milestones.
