@@ -9,6 +9,7 @@
 import type { FightEvent } from './game/types';
 
 export type SoundName =
+  | 'journey' | 'flower'
   | 'move' // your piece settles onto a square
   | 'pop' // a bramble pops into flowers (capture / smother)
   | 'oof' // a friend gets shaken
@@ -33,6 +34,9 @@ export function soundForEvent(type: FightEvent['type']): SoundName {
     case 'shielded':
     case 'pinned':
       return 'thud';
+    case 'gust':
+    case 'flower':
+      return 'flower';
     case 'tempo':
     case 'flee':
     case 'cloaked':
@@ -80,7 +84,15 @@ const A3 = 220;
 const F3 = 175;
 
 const SOUNDS: Record<SoundName, Note[]> = {
-  move: [{ f: G4, t: 0, d: 0.05, wave: 'square', g: 0.16 }],
+  journey: [
+    { f: C4, t: 0, d: 1.3, wave: 'sine', g: 0.18 },
+    ...[E4, G4, C5, A4, G4].map((f, i) => ({ f, t: i * 0.13, d: 0.64, wave: 'triangle' as const, g: 0.17 })),
+  ],
+  flower: [G5, C6, E6, G6].map((f, i) => ({ f, t: 0.12 + i * 0.065, d: 0.36, wave: 'sine', g: 0.19 })),
+  move: [
+    { f: G4, t: 0, d: 0.09, wave: 'triangle', g: 0.16 },
+    { f: C4, t: 0.18, d: 0.13, wave: 'triangle', g: 0.22 },
+  ],
   pop: [
     { f: C6, t: 0, d: 0.045, wave: 'triangle', g: 0.3 },
     { f: G6, t: 0.035, d: 0.07, wave: 'triangle', g: 0.28 },
@@ -155,6 +167,7 @@ export function toggleMute(): boolean {
   } catch {
     /* private mode — mute just won't persist */
   }
+  if (master) master.gain.value = muted ? 0 : MASTER;
   return muted;
 }
 

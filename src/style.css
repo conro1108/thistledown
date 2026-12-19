@@ -1,168 +1,170 @@
+@import '@fontsource/jersey-10/latin-400.css';
+@import '@fontsource/pixelify-sans/latin-500.css';
+
 :root {
-  /* ---- design tokens ----------------------------------------------------
-     The renderer scales sprites with Math.floor and draws on whole pixels;
-     the chrome has to live by the same rule or the two halves of the screen
-     read as different products. Every length here is an integer, sprite sizes
-     are whole multiples of the 12px source, and nothing is rounded. Enforced
-     by style.test.ts. */
-  --t-xs: 11px;
-  --t-sm: 12px;
-  --t-md: 14px;
-  --t-lg: 18px;
+  --display: 'Jersey 10', monospace;
+  --body: 'Pixelify Sans', monospace;
+  --t-xs: 15px;
+  --t-sm: 17px;
+  --t-md: 18px;
   --sprite-1: 12px;
   --sprite-2: 24px;
   --sprite-3: 36px;
   --edge-w: 2px;
-  /* hard offset shadows — soft glows don't live on a pixel grid */
-  --shadow-btn: 0 3px 0 rgba(0, 0, 0, 0.4);
-  --shadow-card: 0 6px 0 rgba(0, 0, 0, 0.45);
-
-  /* per-region palette (the Deep Bramble defaults); main.ts overrides these on
-     <html> as you move region to region — see applyRegionTheme */
-  --panel-solid: #262233;
-  --panel-2: #2e2940;
-  --edge: #443e58;
-  --overlay-bg: rgba(10, 8, 16, 0.84);
-  --accent: #8fc460;
-  --ink: #e8e2cf;
-  --ink-soft: #a297b0;
-  --lantern: #ffd166; /* the Keeper's light — the one warm thing out here */
-  /* status banner tints, per region: the player's turn leans toward the
-     lantern, the bramble's toward the region's own shadow colour */
-  --banner-player-edge: #a68c46;
-  --banner-player-bg: #322c1d;
-  --banner-player-ink: #ffd166;
-  --banner-enemy-edge: #7a5fae;
-  --banner-enemy-bg: #2c2540;
-  --banner-enemy-ink: #cdb8f0;
-  transition: --panel-solid 0.4s, --edge 0.4s; /* harmless where unsupported */
+  --lantern: #ffda79;
+  --shadow-btn: 0 0 0 3px #071e24, 0 5px 0 3px #06171dbf;
   color-scheme: dark;
 }
-
-/* The chrome floats over the meadow rather than boxing it in, so its panels
-   are veils, not slabs — the backdrop keeps drifting underneath them. */
-:root {
-  --veil: color-mix(in srgb, var(--panel-solid) 84%, transparent);
-  --veil-strong: color-mix(in srgb, var(--panel-solid) 92%, transparent);
-}
-
 * { box-sizing: border-box; }
-
-html, body {
-  height: 100%;
-  margin: 0;
-}
-
-/* The page is a fixed pane, never a scroller. On iOS the document was taller
-   than the visible viewport (100dvh box + a body sized to the *large* viewport),
-   so a stray drag or a toolbar/safe-area change could scroll or re-inset the
-   whole app — the "everything shifted down a centimetre, roster clipped off the
-   bottom" bug. Pinning body to the viewport makes that unreachable. */
+html, body { height: 100%; margin: 0; }
 body {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: #0e0c17;
+  background: #082328;
   color: var(--ink);
-  font-family: ui-monospace, "SF Mono", Menlo, Monaco, "Cascadia Mono", "Courier New", monospace;
+  font: 500 17px/1.35 var(--body);
   overscroll-behavior: none;
-  /* no double-tap-to-zoom: five quick taps on the clearing name (the dev-mode
-     gesture) otherwise reads as a zoom and shifts the viewport */
   touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
+  user-select: none;
 }
-
-button, input, textarea, select { font-family: inherit; }
-
-/* pixel-art UI icons (render/icons.ts): a 12px source, drawn at 1× or 2×.
-   Any other multiplier resamples and the art goes mushy. */
-.picon {
-  width: var(--sprite-1);
-  height: var(--sprite-1);
-  image-rendering: pixelated;
-  vertical-align: -2px;
+button, input, textarea, select { font: inherit; }
+button {
+  cursor: pointer;
+  padding: 8px 12px;
+  text-align: center;
+  font: 400 26px/1 var(--display);
+  background: var(--panel-2);
+  color: var(--ink);
+  border: 2px solid var(--edge);
+  box-shadow: 0 3px 0 #04171b;
 }
-.picon.p2 { width: var(--sprite-2); height: var(--sprite-2); vertical-align: -5px; }
-
+button:disabled { cursor: default; opacity: 0.55; }
+button:not(:disabled):active { transform: translateY(3px); box-shadow: none; }
+button:focus-visible, #board:focus-visible { outline: 3px solid #fffacd; outline-offset: 4px; }
+button small { display: block; color: var(--ink-soft); margin-top: 5px; font: 500 15px/1.25 var(--body); }
+button .picon { pointer-events: none; }
+@media (hover: hover) {
+  button:not(:disabled):hover { filter: brightness(1.16); border-color: var(--lantern); }
+}
+.hidden, [hidden] { display: none !important; }
+canvas, .picon { image-rendering: pixelated; }
+canvas { touch-action: none; }
+.picon { width: 12px; height: 12px; vertical-align: -1px; }
+.picon.p2 { width: 24px; height: 24px; vertical-align: -4px; }
 #app {
-  display: flex;
-  flex-direction: column;
-  /* fills the fixed body rather than measuring 100dvh itself: dvh changes when
-     iOS shows/hides its toolbars, and the app box must not chase it */
   position: absolute;
   inset: 0;
-  max-width: 560px;
-  margin: 0 auto;
-  /* absolute (above) also makes this the containing block for the backdrop
-     canvas, which sits at inset 0 behind every row so the meadow runs edge to
-     edge instead of being guillotined by the header and footer */
   overflow: hidden;
-  background: #171424;
-  padding-top: env(safe-area-inset-top);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
-}
-
-#backdrop {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 0;
-}
-
-/* every row of chrome rides above the world */
-#hud, #board-area, #status, #roster { position: relative; z-index: 1; }
-
-/* ---------- header: one slim line ---------- */
-
-#hud {
-  flex-shrink: 0;
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+#backdrop { position: absolute; inset: 0; pointer-events: none; }
+#play { display: contents; }
+#app.home #play { display: none; }
+#tools {
+  position: absolute;
+  display: flex;
+  gap: 14px;
+  top: calc(24px + env(safe-area-inset-top));
+  right: calc(26px + env(safe-area-inset-right));
+  z-index: 4;
+}
+#app:has(.title) #tools { z-index: 105; }
+#overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #02191f99;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+#overlay:has(.title) { background: none; padding: 0; }
+.title {
+  position: absolute;
+  left: 26%;
+  top: 48%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(22px, 5vh, 60px);
+}
+.wordmark { margin: 0; line-height: 0; }
+.title .btns {
+  display: grid;
+  gap: clamp(14px, 2.2vh, 24px);
+  width: clamp(256px, 24vw, 388px);
+}
+.title button, .trinket, .chip, .btns button {
+  background: #123a3b;
+  color: #ffefc5;
+  border: 2px solid #599276;
+  box-shadow: inset 0 3px #ffffff12, inset 0 -4px #09272c, var(--shadow-btn);
+}
+.title button {
+  height: clamp(54px, 7.3vh, 78px);
+  display: grid;
+  grid-template-columns: 36px 1fr 24px;
+  align-items: center;
+  justify-items: center;
+  padding: 0 18px 4px;
+  font-size: clamp(29px, 2.45vw, 42px);
+  text-shadow: 0 3px #061b21;
+  border-width: 3px;
+  position: relative;
+}
+.title button i {
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  box-shadow: -4px -4px currentColor, -4px 4px currentColor;
+  opacity: 0.7;
+}
+.title button:hover i { transform: translateX(3px); opacity: 1; }
+.btns button.primary {
+  background: #ffca58;
+  border-color: #ffe999;
+  box-shadow: inset 0 4px #ffdb72, inset 0 -5px #de8a38, var(--shadow-btn);
+  color: #492b1b;
+  text-shadow: 0 2px #ffe393;
+}
+.btns .primary small { color: #603a20; text-shadow: none; }
+.title button:active, .trinket:not(:disabled):active, .btns button:active {
+  box-shadow: inset 0 -2px #0003, 0 0 0 3px #071e24;
+}
+.trinket {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0 0 3px;
+}
+#hud, #board-area, #trinkets, #status, #roster { position: relative; z-index: 1; }
+#hud {
+  display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
-  /* nearly solid: at lower opacity the warm panel over a blue sky just turns
-     murky grey. The header reads as deliberate frame; the roster below gets
-     to be the airy one. */
-  background: var(--panel-solid);
-  background: var(--veil-strong);
-  border-bottom: var(--edge-w) solid var(--edge);
+  padding: 0 12px;
+  background: #0a2a2eed;
+  border: 3px solid #598974;
+  box-shadow: var(--shadow-btn);
+  margin: 18px auto 4px;
+  height: 58px;
+  flex: none;
 }
-
-#fightname {
-  font-weight: bold;
-  color: var(--lantern);
-  font-size: var(--t-md);
-  /* a full row of badges must never fold the name into three lines — the
-     header's height would shove the board through the integer-rescale loop */
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-#hud-right { display: flex; align-items: center; gap: 6px; flex: none; }
-
-.hidden { display: none !important; }
-
-#trinkets {
-  display: flex;
-  gap: 6px;
-}
-
-/* trinket badges: real buttons — tap one to hear what it does */
-.trinket {
-  position: relative;
-  line-height: 0;
-  padding: 4px 8px;
-  border: var(--edge-w) solid var(--edge);
-  background: var(--panel-2);
-  cursor: pointer;
-}
-.trinket:active { border-color: var(--lantern); }
-/* Cloak/Ward carry one charge per clearing: a spent one dims so the badge never
-   promises a rescue it can't perform. */
+#hud .trinket { width: 36px; height: 36px; background: none; border: 0; box-shadow: none; padding: 0; }
+#fightname { font: 30px/1 var(--display); color: #ffe3a0; }
+#hud-right { display: flex; gap: 6px; }
+#trinkets { display: flex; gap: 8px; }
+#trinkets:not(:empty) { margin: 4px 0 14px; }
+#trinkets .trinket { width: 32px; height: 32px; }
 .trinket.spent { opacity: 0.42; }
 /* …and the badge that just fired flashes gold, tying the save on the board to
    the thing in the header that caused it. */
@@ -189,26 +191,25 @@ button, input, textarea, select { font-family: inherit; }
 }
 
 /* ---------- board ---------- */
-
 #board-area {
-  /* basis 0: the board must never influence its own available space, or the
-     integer-rescale loop oscillates (the "board keeps zooming" bug) */
   flex: 1 1 0;
   min-height: 0;
+  width: 100%;
   display: flex;
-  align-items: center;
   justify-content: center;
-  /* kept in sync with BOARD_PAD_TOP / BOARD_PAD_BOTTOM in main.ts — sizeCanvas
-     needs these numbers to place the horizon just above the board's top edge */
-  padding: 16px 8px 4px;
-  overflow: hidden;
+  align-items: center;
+  padding-bottom: 6px;
 }
-
-#board-wrap { position: relative; line-height: 0; z-index: 1; }
+#board-wrap {
+  position: relative;
+  z-index: 1;
+  line-height: 0;
+  border: 4px solid #392d28;
+  box-shadow: 0 0 0 4px #d3a158, 0 0 0 7px #825132, 0 0 0 10px #30242a,
+    0 7px 0 10px #301e22, 0 13px 0 10px #10242066;
+}
 #board-wrap.idle { visibility: hidden; }
-
-/* ---------- history scrubber: floats over the meadow, view-only ---------- */
-
+#board { cursor: pointer; }
 #history-bar {
   position: absolute;
   bottom: 8px;
@@ -218,7 +219,6 @@ button, input, textarea, select { font-family: inherit; }
   align-items: center;
   gap: 6px;
   background: var(--panel-solid);
-  background: var(--veil-strong);
   border: var(--edge-w) solid var(--edge);
   padding: 4px 8px;
   z-index: 5;
@@ -233,206 +233,73 @@ button, input, textarea, select { font-family: inherit; }
   text-align: center;
 }
 
-canvas {
-  image-rendering: pixelated;
-  touch-action: none;
-}
-
-#board {
-  border: 3px solid #4a3527;
-  background: #87aa56;
-  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35);
-}
-
-/* ---------- status banner: the game talks to you here, in the thumb zone ---------- */
-
 #status {
-  /* One reserved height for the whole block. Text inside wraps and centres
-     freely — what must never change is this box's outer size, because that
-     would resize #board-area and re-trigger the integer rescale ("zooming").
-     Fixing the height here instead of on each line is what lets the copy
-     breathe; the old per-line heights silently clipped long hints. */
-  flex: 0 0 auto;
-  height: 96px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  margin: 8px 8px 0;
-  padding: 8px 12px;
+  flex: none;
+  width: min(660px, 94%);
   text-align: center;
-  background: var(--panel-solid);
-  background: var(--veil);
-  border: var(--edge-w) solid var(--edge);
-  transition: border-color 0.15s, background 0.15s;
+  background: #08292fea;
+  border: 2px solid var(--edge);
+  padding: 6px 12px;
+  margin-top: 6px;
+  box-shadow: var(--shadow-btn);
 }
-/* Phase tints are washes, not fills: an opaque dark banner over bright meadow
-   punches a hole in the picture. Letting the grass through keeps it a part of
-   the scene while the border and text colour still carry whose turn it is. */
-#status.player {
-  border-color: var(--banner-player-edge);
-  background: var(--banner-player-bg);
-  background: color-mix(in srgb, var(--banner-player-bg) 82%, transparent);
-}
-#status.enemy {
-  border-color: var(--banner-enemy-edge);
-  background: var(--banner-enemy-bg);
-  background: color-mix(in srgb, var(--banner-enemy-bg) 82%, transparent);
-}
-/* A trinket save outranks the phase tint. A telegraphed capture just failed to
-   happen, and nothing else in the fight looks like that — so the banner turns
-   gold and flashes, instead of leaving the whole explanation to one line of
-   text the player may not read in time. */
-#status.saved {
-  border-color: var(--lantern);
-  background: #3a2f14;
-  background: color-mix(in srgb, #3a2f14 82%, transparent);
-}
-#status.saved.flash { animation: banner-save 300ms steps(1) 2; }
-#status.saved #status-line { color: var(--lantern); }
-#status.saved #hint { color: #fff3cf; }
-@keyframes banner-save {
-  0% { border-color: #fff3cf; background: #4a3a18; }
-  50% { border-color: var(--lantern); }
-}
-
-#status.won { border-color: #63a86a; background: #23331f; background: color-mix(in srgb, #23331f 82%, transparent); }
-#status.lost { border-color: #b05252; background: #362020; background: color-mix(in srgb, #362020 82%, transparent); }
-
 #status-line {
-  font-size: var(--t-md);
-  font-weight: bold;
-  line-height: 1.4;
+  font: 27px/1 var(--display);
+  color: var(--lantern);
+  height: 1em;
+  white-space: nowrap;
 }
-#status.player #status-line { color: var(--banner-player-ink); }
-#status.enemy #status-line { color: var(--banner-enemy-ink); }
-#status.won #status-line { color: #9fdca4; }
-#status.lost #status-line { color: #e08a8a; }
-
+#status.enemy #status-line { color: #ebbeff; }
+#status.saved { border-color: var(--lantern); }
+#status.saved.flash { animation: trinket-fire 300ms steps(1) 2; }
+#status.lost #status-line { color: #ff918e; }
 #hint {
-  color: var(--ink);
-  font-size: var(--t-sm);
-  line-height: 1.4;
+  font: 500 16px/20px var(--body);
+  height: 44px;
+  display: block;
+  align-content: center;
+  overflow-y: auto;
+  color: #fff2ce;
 }
-
-/* ---------- roster: small type-first chips ---------- */
-
 #roster {
-  flex-shrink: 0;
+  flex: none;
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  justify-content: center;
-  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  gap: 12px;
+  padding: 15px 0 20px;
+  max-width: 100%;
 }
-
 .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--panel-solid);
-  background: var(--veil-strong);
-  border: var(--edge-w) solid var(--edge);
-  padding: 4px 8px 4px 4px;
-  font-family: inherit;
-  font-size: var(--t-xs);
-  color: var(--ink);
-  cursor: pointer;
-}
-.chip canvas.mini {
-  width: var(--sprite-2);
-  height: var(--sprite-2);
-  image-rendering: pixelated;
-}
-.chip.selected {
-  border-color: var(--lantern);
-  box-shadow: 0 0 0 var(--edge-w) var(--lantern), var(--shadow-btn);
-}
-.chip:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.chip:not(:disabled):active { background: var(--panel-2); }
-
-/* ---------- overlay ---------- */
-
-#overlay {
-  position: fixed;
-  inset: 0;
-  /* must beat #board-wrap's z-index or the canvas paints over the card and
-     eats the taps meant for its buttons (the "stuck after winning" bug) */
-  z-index: 100;
-  background: var(--overlay-bg);
-  transition: background 0.4s;
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 16px;
+  gap: 8px;
+  font-size: 24px;
+  padding: 5px 12px 8px 8px;
 }
-#overlay.hidden { display: none; }
-
+.chip canvas { width: 36px; height: 36px; }
+.chip.selected { border-color: #ffe385; background: #476b3a; }
 .card {
   background: var(--panel-solid);
-  border: var(--edge-w) solid var(--edge);
-  padding: 20px;
-  max-width: 440px;
+  border: 3px solid var(--edge);
+  padding: 24px 28px;
+  max-width: 560px;
   width: 100%;
   text-align: center;
   max-height: 90dvh;
   overflow-y: auto;
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 0 0 4px #09222a, 0 0 0 7px #cf9951, 0 0 0 10px #241f20, 0 10px 0 10px #091a2066;
+  animation: card-in 160ms steps(4, end);
 }
-/* cards pop in with a two-step pixel hop, never a smooth glide */
-.card { animation: card-in 120ms steps(2, end); }
-@keyframes card-in {
-  from { transform: translateY(6px); opacity: 0; }
-}
-
-.card h2 { margin: 0 0 8px; color: var(--lantern); font-size: var(--t-lg); }
-
-/* ---------- title card: the shop window ---------- */
-
-.card.title { padding: 24px 20px; }
-.wordmark {
-  margin: 0 0 12px;
-  font-size: 32px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  color: var(--lantern);
-  /* hard offset shadow, like every other pixel in the chrome */
-  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
-}
-.cast {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  gap: 8px;
-  margin: 0 0 12px;
-}
-.cast canvas.mini {
-  width: 36px;
-  height: 36px;
-  image-rendering: pixelated;
-  animation: cast-bob 900ms steps(1) infinite;
-}
-/* off-beat bobs so the band idles like the board does, not like a chorus line */
-.cast canvas.mini:nth-child(2n) { animation-delay: 450ms; }
-@keyframes cast-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); } /* one sprite pixel at 3× */
-}
-.cast-gap { width: 12px; }
-.card p { color: var(--ink); line-height: 1.5; font-size: var(--t-md); }
-.card .objective {
-  display: block;
-  margin-top: 8px;
-  color: var(--lantern);
-  font-weight: bold;
-  font-size: var(--t-sm);
-}
-
+@keyframes card-in { from { transform: translateY(12px); opacity: 0; } }
+.card h2 { margin: 0 0 12px; color: var(--lantern); font: 44px/1 var(--display); text-shadow: 0 3px #031723; }
+.card p { margin: 12px auto; }
+.card .objective, .guide-line { display: block; margin-top: 10px; }
+.card .objective { color: var(--lantern); }
+.card > canvas { width: 84px; height: 84px; }
+.friends { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
+.friends button { font-size: 23px; }
+.friends canvas { display: block; width: 48px; height: 48px; margin: 0 auto; }
+.btns button .picon { margin-right: 10px; }
+@keyframes cast-bob { 50% { transform: translateY(-2px); } }
 /* ---------- the trail: the run drawn as a path ---------- */
 
 .trail {
@@ -444,7 +311,7 @@ canvas {
 }
 .trail-row {
   display: grid;
-  grid-template-columns: 84px 1fr; /* "Deep Bramble" at 11px; 84 + 8 + 152 fits a 320px phone */
+  grid-template-columns: 115px 1fr; /* "Deep Bramble" at 11px; 84 + 8 + 152 fits a 320px phone */
   align-items: center;
   gap: 8px;
   min-height: 28px;
@@ -455,7 +322,7 @@ canvas {
 .trail-row.here .trail-name { color: var(--lantern); font-weight: 700; }
 .trail-row.beyond { opacity: 0.5; }
 .trail-path { display: flex; align-items: center; }
-.trail-path .seg { flex: none; width: 8px; height: 2px; background: var(--edge); }
+.trail-path .seg { flex: none; width: 18px; height: 2px; background: var(--edge); }
 .node {
   flex: none;
   width: var(--sprite-2);
@@ -519,7 +386,8 @@ canvas {
   height: var(--sprite-2);
   image-rendering: pixelated;
 }
-.journal canvas.tap { cursor: pointer; }
+.journal .faces { align-items: center; }
+.journal button { padding: 2px; line-height: 0; }
 
 /* ---------- dev panel ---------- */
 
@@ -579,7 +447,7 @@ canvas {
   10% { opacity: 1; }
   100% { transform: translateY(105vh) rotate(300deg); opacity: 0.8; }
 }
-.card .btns { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.card .btns { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; }
 
 /* ---------- choice scenes: tappable cards + detail + confirm ---------- */
 
@@ -666,51 +534,81 @@ canvas {
   z-index: 0;
 }
 
-.confirm:disabled {
-  opacity: 0.45;
-  cursor: default;
+.card .btns button { padding: 11px 12px 14px; font-size: 28px; }
+.opt .name, .opts.row .opt .name { font: 25px/1 var(--display); }
+.opt { row-gap: 4px; }
+@media (max-aspect-ratio: 95/100) {
+  .title { inset: 0; transform: none; padding: 9vh 0 max(6vh, env(safe-area-inset-bottom)); justify-content: space-between; }
+  .title .btns { width: min(76%, 330px); }
+  .title button { height: clamp(46px, 6.5vh, 60px); }
 }
-.confirm:not(:disabled) {
-  border-color: var(--lantern);
-  color: var(--lantern);
-  font-weight: bold;
+@media (max-width: 900px) {
+  #tools { top: calc(12px + env(safe-area-inset-top)); right: 14px; gap: 10px; }
+  #tools .trinket { width: 36px; height: 36px; }
+  #app:not(.home) #tools { display: none; }
+  .chip { padding: 4px 6px 7px; gap: 4px; }
+  .chip canvas { width: 24px; height: 24px; }
+  #roster { gap: 9px; }
+  #roster:has(:nth-child(5)) span { display: none; }
 }
-
-button {
-  font-family: inherit;
-  font-size: var(--t-md);
-  background: var(--panel-2);
-  color: var(--ink);
-  /* themed, not a fixed lavender: a hardcoded edge here put a cold purple
-     outline on every button in the golden Meadow */
-  border: var(--edge-w) solid var(--edge);
-  padding: 8px 12px;
-  cursor: pointer;
-  text-align: center;
-  /* chunky pixel press: depth up, squash down */
-  box-shadow: var(--shadow-btn);
-  transition: transform 0.05s, box-shadow 0.05s;
+@media (max-width: 560px) {
+  :root { --t-xs: 13px; --t-sm: 15px; }
+  body { font-size: 15px; }
+  #hud { margin-top: 10px; height: 48px; gap: 4px; padding: 0 5px; max-width: 96%; }
+  #fightname { font-size: 23px; }
+  #status { padding: 6px; }
+  #status-line { font-size: min(5.5vw, 22px); }
+  #hint { font-size: 14px; line-height: 17px; height: 54px; }
+  .chip { flex-direction: column; font-size: 20px; min-width: 36px; }
+  #roster { padding-bottom: 14px; }
+  .card { padding: 18px 12px; }
+  .card h2 { font-size: 35px; }
+  .friends button { font-size: 20px; padding-inline: 2px; }
+  .trail-row { grid-template-columns: 92px 1fr; }
+  .trail-path .seg { width: 6px; }
+  .opts.row .opt .name { font-size: 20px; }
+  #trinkets { gap: 5px; }
 }
-button:not(:disabled):active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+@media (max-height: 630px) {
+  .title { gap: 12px; }
+  .title .btns { gap: 12px; width: 224px; }
+  .title button { height: 43px; font-size: 24px; padding-inline: 8px; }
+  #hud { margin: 6px 0; height: 40px; }
+  #status { padding: 4px; }
+  #hint { height: 34px; font-size: 14px; line-height: 17px; }
+  #status-line { font-size: min(5.5vw, 21px); }
+  #roster { padding: 10px 0; }
+  .chip canvas { width: 24px; height: 24px; }
+  .chip { font-size: 18px; padding: 1px 4px 4px; }
 }
-/* keyboard/desktop crispness: a lantern ring, only when focus is earned */
-button:focus-visible {
-  outline: var(--edge-w) solid var(--lantern);
-  outline-offset: 2px;
+@media (max-width: 370px) {
+  #roster { gap: 7px; }
+  .chip { padding-inline: 2px; }
+  .chip:has(.picon) .picon { display: none; }
+  #hud .trinket { width: 30px; }
+  #fightname { font-size: 20px; }
+  #history-bar { white-space: normal; }
 }
-/* the primary path onward is lit before you touch it */
-.btns button.primary {
-  border-color: var(--lantern);
-  color: var(--lantern);
-  font-weight: 700;
+@media (max-height: 490px) and (min-aspect-ratio: 3/2) {
+  #app:not(.home) { padding-right: 47%; }
+  #app:not(.home) #tools { display: none; }
+  #hud, #status, #trinkets, #roster {
+    position: absolute;
+    left: 53%;
+    width: 45%;
+    justify-content: center;
+  }
+  #hud { top: 4%; margin: 0; gap: 4px; padding: 0; }
+  #fightname { font-size: 20px; }
+  #status { top: 40%; }
+  #status-line { font-size: min(2.8vw, 22px); }
+  #hint { height: 54px; }
+  #trinkets { top: 24%; }
+  #roster { bottom: 6%; }
+  #roster .chip { flex-direction: column; }
+  #roster:has(:nth-child(5)) span { display: none; }
 }
-/* hover states only where a pointer that can hover actually exists */
-@media (hover: hover) {
-  .btns button:hover,
-  .opt:hover,
-  .trinket:hover,
-  .chip:not(:disabled):hover { border-color: var(--lantern); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; }
+  .petal { display: none; }
 }
-button small { display: block; color: var(--ink-soft); margin-top: 2px; }

@@ -25,8 +25,8 @@ import {
   type RunState,
   type TrinketId,
 } from './run';
-import { SURFACE_FIGHTS } from './ladder';
-import type { FightState, Kind, UpgradeId, Vec } from './types';
+import { isBossIndex, SURFACE_FIGHTS } from './ladder';
+import type { FightState, Kind, Path, UpgradeId, Vec } from './types';
 
 /**
  * The whole run as a decision log. Every choice — including the implicit
@@ -36,7 +36,7 @@ import type { FightState, Kind, UpgradeId, Vec } from './types';
  * (seed + log, never raw board state).
  */
 export type LogEntry =
-  | { t: 'begin' }
+  | { t: 'begin'; path?: Path }
   | { t: 'move'; id: number; to: Vec }
   | { t: 'promote'; kind: PromotionKind }
   | { t: 'resolve' }
@@ -139,11 +139,22 @@ export function retryFight(s: Session): Session {
   return replay(s.run.seed, s.log.slice(0, i + 1)); // keep 'begin' → land straight in a fresh fight
 }
 
+// Rebuild from the prefix so both creature positions and future rolls rewind.
+export function undoMove(s: Session): Session {
+  if (s.stage !== 'fight' || s.resolveDue) return s;
+  for (let i = s.log.length - 1; i >= 0; i--) {
+    if (s.log[i].t === 'begin') break;
+    if (s.log[i].t === 'move') return replay(s.run.seed, s.log.slice(0, i));
+  }
+  return s;
+}
+
 function step(s: Session, e: LogEntry): boolean {
   switch (e.t) {
     case 'begin': {
       if (s.stage !== 'intro') return false;
-      const built = buildFightConfig(s.run);
+      if (e.path && (isBossIndex(s.run.fightIndex) || !['sun', 'bloom', 'wind'].includes(e.path))) return false;
+      const built = buildFightConfig(s.run, e.path);
       s.lineup = built.lineup;
       s.fight = createFight(built.cfg, s.run.rng);
       s.resolveDue = false;

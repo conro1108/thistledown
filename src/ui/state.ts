@@ -45,11 +45,11 @@ export const OBJECTIVE = 'Catch every bramble creature to win the clearing.';
  */
 export const DEFAULT_HINT = 'Tap a friend to see where they can go.';
 export const FIRST_HINT =
-  'Tap a friend (on the board or below), then tap a glowing square — or just drag them there.';
+  'Tap a friend, then a glowing square. Land on a bramble to catch it.';
 export const PAUSE_MS = 340; // beat after your move, before the bramble acts
-export const TWEEN_MS = 190; // how long their slide/leap takes to draw
+export const TWEEN_MS = 295; // how long their slide/leap takes to draw
 export const SAVE_BEAT_MS = 660; // a Ward/Cloak save holds the turn open to be watched
-export const PLAYER_TWEEN_MS = 120; // your own piece sliding into place
+export const PLAYER_TWEEN_MS = 265; // your own piece sliding into place
 // bumped whenever an engine change shifts RNG draw order or offers, so older
 // decision logs no longer replay faithfully — they're discarded, not migrated
 export const SAVE_KEY = 'overgrown.save.v7'; // v7: the powerups were reworked — trinket/upgrade ids and offers changed
@@ -67,9 +67,10 @@ export const S = {
   companionPieceId: new Map<number, number>(),
   phase: 'player' as Phase,
   selected: null as number | null,
+  cursor: null as Vec | null,
   inspect: null as Vec | null,
   fx: [] as FX[],
-  tweens: [] as { id: number; from: Vec; to: Vec }[],
+  tweens: [] as { id: number; from: Vec; to: Vec; pushed?: boolean }[],
   tweenStart: 0,
   tweenDur: TWEEN_MS,
   frozenTelegraphs: null as Telegraph[] | null,
@@ -87,8 +88,8 @@ export const S = {
   savedAt: 0,
   /** the enemy the player just caught mid-lunge (its telegraph died with it) */
   tempoKind: null as Kind | null,
-  /** the player just forked two creatures — the line to shout while the bramble stalls */
-  forkNote: null as string | null,
+  /** a fork or windbell interrupted the bramble’s plans */
+  tacticNote: null as string | null,
   /** looking back through this clearing's moves (view-only, replay-built) */
   history: null as { states: { f: FightState; label: string }[]; idx: number } | null,
   /**

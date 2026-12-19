@@ -258,3 +258,31 @@ describe('the powerups', () => {
     expect(movesFor(s, s.pieces.find((p) => p.id === k)!).some((m) => m.x === 2 && m.y === 5)).toBe(false);
   });
 });
+
+it('wins by collecting the final moonflower even with brambles still on the field', () => {
+  const s = fight(
+    [{ kind: 'keeper', x: 2, y: 4 }],
+    [{ kind: 'thistle', x: 4, y: 0 }],
+    1, 6, 6, { path: 'bloom', flowers: [{ x: 2, y: 3 }] },
+  );
+  expect(playerMove(s, 1, { x: 2, y: 3 })).toBe(true);
+  expect(s.status).toBe('won');
+  expect(s.pieces).toHaveLength(2);
+  expect(s.events.map(e => e.type)).toEqual(['flower']);
+});
+
+it('a windbell cancels nearby plans, pushes into open grass and respects collisions', () => {
+  const s = fight(
+    [{ kind: 'keeper', x: 2, y: 4 }],
+    [{ kind: 'thistle', x: 2, y: 2 }, { kind: 'thistle', x: 3, y: 3 }, { kind: 'creeper', x: 4, y: 3 }],
+    1, 6, 6, { path: 'wind', flowers: [{ x: 2, y: 3 }] },
+  );
+  s.telegraphs = [{ pieceId: 2, to: { x: 2, y: 3 } }, { pieceId: 3, to: { x: 3, y: 4 } }];
+  expect(playerMove(s, 1, { x: 2, y: 3 })).toBe(true);
+  expect(s.events.map(e => e.type)).toEqual(['flower', 'gust', 'blocked']);
+  expect(s.telegraphs).toEqual([]);
+  resolveEnemyTurn(s);
+  expect(idAt(s, 2, 1)).toBe(2);
+  expect(idAt(s, 3, 3)).toBe(3);
+  expect(idAt(s, 4, 3)).toBe(4);
+});

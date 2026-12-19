@@ -2,7 +2,7 @@ import { threatsFor } from './board';
 import type { FightConfig, PromotionKind, Spawn } from './fight';
 import { COST, FIGHTS_PER_REGION, generateFights, regionOf, scaleDials, type FightSpec } from './ladder';
 import { mulberry32 } from './rng';
-import type { FightState, Kind, Piece, Rng, UpgradeId } from './types';
+import type { FightState, Kind, Path, Piece, Rng, UpgradeId, Vec } from './types';
 
 export interface Companion {
   kind: Kind;
@@ -428,11 +428,29 @@ function placeEnemies(spec: FightSpec, rng: Rng, friends: Spawn[]): Spawn[] {
   });
 }
 
+// A separate stream keeps the enemy layout identical on either path.
+// The two rows between the spawn zones are always clear at the start.
+function flowerTiles(run: RunState, { w, h }: FightSpec, path?: Path): Vec[] {
+  if (!path) return []; // legacy decision logs and boss fights
+  const roll = mulberry32(run.seed ^ Math.imul(run.fightIndex + 1, 0x5a17));
+  const cx = Math.floor(w / 2);
+  const far = Math.floor(h / 2) - 1;
+  const near = h - 3;
+  switch (path) {
+    case 'sun':
+      return [{ x: cx - Math.floor(roll() * 2), y: near }];
+    case 'wind':
+      return [{ x: cx - 1, y: near }, { x: cx + 1, y: far }];
+    case 'bloom':
+      return [{ x: 1, y: near }, { x: w - 2, y: near }, { x: cx - Math.floor(roll() * 2), y: far }];
+  }
+}
+
 /**
  * Keeper spawns bottom-center, active companions fan out on the row above.
  * Shaken companions sit this one out.
  */
-export function buildFightConfig(run: RunState): BuiltFight {
+export function buildFightConfig(run: RunState, path?: Path): BuiltFight {
   const spec = run.fights[run.fightIndex];
   const cx = Math.floor(spec.w / 2);
   const y = spec.h - 2;
@@ -461,6 +479,8 @@ export function buildFightConfig(run: RunState): BuiltFight {
   });
   return {
     cfg: {
+      path,
+      flowers: flowerTiles(run, spec, path),
       name: spec.name,
       w: spec.w,
       h: spec.h,

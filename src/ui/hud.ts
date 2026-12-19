@@ -3,14 +3,15 @@
 import { enemies } from '../game/fight';
 import { DEEP_FIGHTS, isDeep, SURFACE_FIGHTS } from '../game/ladder';
 import { activeUpgrades, KIND_INFO, TRINKETS, upgradeClearingsLeft, UPGRADES } from '../game/run';
-import { isPinned } from '../game/board';
+import { isPinned, movesFor } from '../game/board';
 import type { Kind, Piece } from '../game/types';
 import { iconEl, iconHTML, type IconName } from '../render/icons';
 import { drawSprite } from '../render/sprites';
-import { devBtn, historyBtn, hudName, rosterEl, statusEl, statusLineEl, trinketsEl } from './dom';
+import { menuBtn, undoBtn, historyBtn, hudName, rosterEl, statusEl, statusLineEl, trinketsEl } from './dom';
 import { showOverlay } from './overlay';
 import { DEFAULT_HINT, FIRST_HINT, S, saveFlashing, TRINKET_ICONS, UPGRADE_ICONS } from './state';
 import { coach, loadJournal } from './storage';
+import { movesThisClearing } from '../game/session';
 import { selectPiece } from './turn';
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -25,6 +26,12 @@ export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' :
 export function restingHint(): string {
   if (S.fight?.pendingSprout && S.fight.status === 'playing')
     return `The soil stirs at the marked square — stand on it before something grows. ${iconHTML('sprout')}`;
+  if (S.fight?.freeMoveActive) return 'Bonus step! Move any friend to an empty square.';
+  if (S.fight?.path === 'wind' && S.fight.flowers.length)
+    return 'Step on a blue windbell to push nearby brambles away and stop their moves.';
+  if (S.fight?.path === 'bloom') return 'Gather the pink flowers or catch every bramble. Protect the Keeper!';
+  if (S.fight?.path === 'sun' && S.fight.flowers.length && S.fight.turn > 1)
+    return 'Step on the golden sunbell for a bonus move. Keep the Keeper safe!';
   return loadJournal().deepest < 1 ? FIRST_HINT : DEFAULT_HINT;
 }
 
@@ -40,8 +47,8 @@ function phaseLabel(): string {
   if (S.fight.status === 'lost') return `${iconHTML('zzz')} the lantern goes out`;
   if (S.fight.status === 'won') return `${iconHTML('daisy')} clearing won!`;
   return S.phase === 'enemy'
-    ? `${iconHTML('sprout')} the bramble moves…`
-    : `${iconHTML('daisy')} your move · turn ${S.fight.turn}`;
+    ? `${iconHTML('sprout')} Bramble turn`
+    : `${iconHTML('daisy')} Your move · Turn ${S.fight.turn}`;
 }
 
 /** The short tail of the status line: what's left to do. */
@@ -50,12 +57,13 @@ function goalLabel(): string {
   const heart = S.fight.pieces.find((p) => p.kind === 'heart');
   const left = enemies(S.fight).length - (heart ? 1 : 0);
   if (heart) return left ? `${iconHTML('fern')} ${left} guard${left > 1 ? 's' : ''}` : 'corner the Heart!';
-  return `${iconHTML('fern')} ${left} to catch`;
+  if (S.fight.path === 'bloom') return `${iconHTML('blossom')} ${3 - S.fight.flowers.length}/3 or ${left} to catch`;
+  return `${left} to catch`;
 }
 
 export function refreshHud() {
   if (!S.run || !S.fight) return;
-  const i = S.run.fightIndex;
+  const i = S.run.fightIndex - (S.fight.status === 'won' ? 1 : 0);
   hudName.textContent = isDeep(i)
     ? `${S.fight.name} · below ${i - SURFACE_FIGHTS + 1}/${DEEP_FIGHTS}`
     : `${S.fight.name} · ${i + 1}/${SURFACE_FIGHTS}`;
@@ -71,8 +79,11 @@ export function refreshHud() {
     'hidden',
     S.devDirty || !S.sess || S.sess.stage !== 'fight' || S.fight.status !== 'playing',
   );
-  historyBtn.disabled = S.phase !== 'player';
-  devBtn.classList.remove('hidden');
+  const busy = S.phase !== 'player' || S.sess?.stage !== 'fight' || S.fight.status !== 'playing';
+  historyBtn.disabled = busy || !movesThisClearing(S.sess!);
+  undoBtn.disabled = historyBtn.disabled || !!S.history || S.devDirty;
+  menuBtn.disabled = busy || !!S.history;
+  trinketsEl.inert = busy || !!S.history;
   trinketsEl.innerHTML = '';
   for (const id of S.run.trinkets) {
     // a real button: title= tooltips don't exist on a phone
@@ -88,6 +99,7 @@ export function refreshHud() {
       t.classList.add('fired');
       if (saveFlashing()) t.classList.add('flash');
     }
+    t.title = TRINKETS[id].title;
     t.append(iconEl(TRINKET_ICONS[id], 'p2'));
     t.onclick = () =>
       showOverlay(
@@ -105,6 +117,7 @@ export function refreshHud() {
     const left = upgradeClearingsLeft(S.run, id);
     const u = document.createElement('button');
     u.className = 'trinket';
+    u.title = UPGRADES[id].title;
     u.append(iconEl(UPGRADE_ICONS[id], 'p2'));
     const badge = document.createElement('span');
     badge.className = 'upgrade-left';
@@ -130,7 +143,7 @@ function renderRoster() {
     const pieceId = S.companionPieceId.get(i);
     const alive = pieceId != null && S.fight.pieces.some((p) => p.id === pieceId);
     rosterEl.append(
-      rosterButton(c.kind, pieceId ?? -1, c.shaken || !alive, c.shaken ? 'zzz' : undefined),
+      rosterButton(S.fight.pieces.find(p => p.id === pieceId)?.kind ?? c.kind, pieceId ?? -1, c.shaken || !alive, c.shaken ? 'zzz' : undefined),
     );
   }
 }
@@ -140,7 +153,7 @@ function renderRoster() {
 function rosterButton(kind: Kind, pieceId: number, disabled: boolean, badge?: IconName): HTMLButtonElement {
   const b = document.createElement('button');
   b.className = 'chip' + (S.selected === pieceId ? ' selected' : '');
-  b.disabled = disabled || S.phase !== 'player' || !S.fight || S.fight.status !== 'playing';
+  b.disabled = !!S.history || disabled || S.phase !== 'player' || !S.fight || S.fight.status !== 'playing';
   const mini = document.createElement('canvas');
   mini.className = 'mini';
   mini.width = 12;
@@ -150,6 +163,8 @@ function rosterButton(kind: Kind, pieceId: number, disabled: boolean, badge?: Ic
   const label = document.createElement('span');
   const title = kind === 'keeper' ? 'Keeper' : KIND_INFO[kind].title;
   label.textContent = title;
+  b.title = title;
+  b.setAttribute('aria-label', title);
   b.append(label);
   if (badge) b.append(iconEl(badge));
   b.onclick = () => selectPiece(pieceId);
@@ -193,13 +208,15 @@ export function listKinds(kinds: Kind[]): string {
  * landing, catch by landing) the whole game hangs on. After that, the piece
  * describes itself.
  */
-export function tapHint(p: Parameters<typeof describeInFight>[0]): string {
-  if (p.side === 'friend') {
+export function tapHint(p: Piece): string {
+  if (p.side === 'friend' && S.fight && !movesFor(S.fight, p).length)
+    return `${KIND_INFO[p.kind].title} has no open move. Try another friend.`;
+  if (p.side === 'friend' && S.fight?.path === 'sun' && S.fight.flowers.length) {
     const first = coach(
       'select',
-      `The glowing squares are everywhere the ${
+      `The glowing squares show where the ${
         p.kind === 'keeper' ? 'Keeper' : KIND_INFO[p.kind].title
-      } can go — land on a bramble creature to catch it! ${iconHTML('daisy')}`,
+      } can go. Land on a golden flower for a bonus step! ${iconHTML('daisy')}`,
     );
     if (first) return first;
   }
@@ -207,16 +224,10 @@ export function tapHint(p: Parameters<typeof describeInFight>[0]): string {
 }
 
 /** describe(), plus what a tapped piece's quirks mean on the board. */
-function describeInFight(p: {
-  kind: Kind;
-  side: string;
-  veiled?: boolean;
-  fickle?: boolean;
-  stunned?: boolean;
-}): string {
+function describeInFight(p: Piece): string {
   let txt = describe(p.kind);
   const twin = TWIN[p.kind];
-  if (twin) {
+  if (twin && S.fight?.pieces.some(q => q.kind === twin)) {
     txt +=
       p.side === 'bramble'
         ? ` Same pip as your ${KIND_INFO[twin].title} — it moves exactly the same.`
@@ -224,7 +235,7 @@ function describeInFight(p: {
   }
   if (p.side === 'bramble') {
     if (p.stunned) txt += ` Forked ${iconHTML('twig')} — frozen until the bramble’s next move.`;
-    else if (S.fight && isPinned(S.fight, p as Piece)) txt += ` Pinned ${iconHTML('thorn')} — it can’t move without exposing something dearer.`;
+    else if (S.fight && isPinned(S.fight, p)) txt += ` Pinned ${iconHTML('thorn')} — it can’t move without exposing something dearer.`;
     else if (p.veiled && !S.fight?.glow) txt += ' Shrouded — no arrow. The lit squares are everywhere it could strike.';
     else if (p.fickle) txt += ' Fickle — two arrows, and it takes whichever looks tastier.';
   }

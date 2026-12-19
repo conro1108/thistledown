@@ -5,13 +5,14 @@ import { iconEl, iconHTML, type IconName } from '../render/icons';
 import { drawSprite } from '../render/sprites';
 import type { RegionTheme } from '../render/themes';
 import { overlayEl } from './dom';
-import { plural } from './hud';
-import { loadScores } from './storage';
+import { wordmark } from '../render/wordmark';
+import { sizeCanvas } from './render';
 
 // ---------- overlays ----------
 
 export interface Choice {
   label: string;
+  icon?: IconName;
   sub?: string;
   /** the lit path onward — one per card at most */
   primary?: boolean;
@@ -25,8 +26,9 @@ export function showOverlay(title: string, body: string, choices: Choice[], abov
   const btns = overlayEl.querySelector('.btns')!;
   for (const c of choices) {
     const b = document.createElement('button');
-    if (c.primary) b.className = 'primary';
+    if (c.primary || choices.length === 1) b.className = 'primary';
     b.innerHTML = c.sub ? `${c.label}<small>${c.sub}</small>` : c.label;
+    if (c.icon) b.prepend(iconEl(c.icon, 'p2'));
     b.onclick = () => {
       overlayEl.classList.add('hidden');
       c.fn();
@@ -167,57 +169,25 @@ const DIAG_D = [
   [-1, -1],
 ];
 
-/** A 12×12 critter face for the title's cast strip. */
-function castFace(kind: Kind): HTMLCanvasElement {
-  const cv = document.createElement('canvas');
-  cv.className = 'mini';
-  cv.width = 12;
-  cv.height = 12;
-  drawSprite(cv.getContext('2d')!, kind, 0, 0);
-  return cv;
-}
-
-/**
- * The title is a shop window, not a dialog box: a wordmark, the band itself
- * (art says "cozy critters" faster than any copy), one flavor line, and the
- * single rule a stranger needs before their first tap. showOverlay stays the
- * workhorse for every other card.
- */
-export function showTitle(choices: Choice[], journal: HTMLElement | null) {
-  overlayEl.innerHTML = `<div class="card title">
-    <h1 class="wordmark">Overgrown</h1>
-    <div class="cast"></div>
-    <p class="scene-body">The meadow is overgrown. Lead your friends in and take it back.
-      <span class="objective">${iconHTML('daisy')} Every bramble creature shows its next
-      move. Catch one by landing on its square.</span></p>
-    <div class="btns"></div></div>`;
-  // the band on the path, and one thistle waiting across the gap
-  const cast = overlayEl.querySelector('.cast')!;
-  const band: Kind[] = ['sprout', 'hopper', 'keeper', 'slink', 'rumble'];
-  for (const k of band) cast.append(castFace(k));
-  const gap = document.createElement('span');
-  gap.className = 'cast-gap';
-  cast.append(gap, castFace('thistle'));
-  if (journal) overlayEl.querySelector('.scene-body')!.after(journal);
-  const runBest = loadScores().run;
-  if (runBest !== undefined) {
-    const best = document.createElement('span');
-    best.className = 'scene-note';
-    best.innerHTML = `${iconHTML('trophy')} Best run: ${plural(runBest, 'move')}`;
-    (journal ?? overlayEl.querySelector('.scene-body')!).append(best);
-  }
+export function showTitle(choices: Choice[]) {
+  overlayEl.innerHTML = `<main class="title">
+    <h1 class="wordmark" aria-label="Overgrown"></h1>
+    <nav class="btns" aria-label="Main menu"></nav>
+  </main>`;
+  overlayEl.querySelector('h1')!.append(wordmark());
   const btns = overlayEl.querySelector('.btns')!;
-  choices.forEach((c, i) => {
+  for (const c of choices) {
     const b = document.createElement('button');
-    if (i === 0) b.className = 'primary'; // the lit path onward
-    b.innerHTML = c.sub ? `${c.label}<small>${c.sub}</small>` : c.label;
+    if (c.primary) b.className = 'primary';
+    b.innerHTML = `${iconHTML(c.icon!, 'p2')}<span>${c.label}</span><i></i>`;
     b.onclick = () => {
       overlayEl.classList.add('hidden');
       c.fn();
     };
     btns.append(b);
-  });
+  }
   overlayEl.classList.remove('hidden');
+  sizeCanvas();
 }
 
 /** Repaint the overlay/card chrome in the current region's palette. */
@@ -227,17 +197,8 @@ export function applyRegionTheme(theme: RegionTheme) {
   root.setProperty('--panel-solid', c.panel);
   root.setProperty('--panel-2', c.panel2);
   root.setProperty('--edge', c.edge);
-  root.setProperty('--overlay-bg', c.scrim);
-  root.setProperty('--accent', c.accent);
   root.setProperty('--ink', c.ink);
   root.setProperty('--ink-soft', c.inkSoft);
-  const banner = (name: string, [edge, bg, ink]: [string, string, string]) => {
-    root.setProperty(`--banner-${name}-edge`, edge);
-    root.setProperty(`--banner-${name}-bg`, bg);
-    root.setProperty(`--banner-${name}-ink`, ink);
-  };
-  banner('player', c.bannerPlayer);
-  banner('enemy', c.bannerEnemy);
 }
 
 /** Flower confetti over the current overlay. Purely ceremonial. */

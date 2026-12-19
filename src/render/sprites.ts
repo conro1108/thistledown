@@ -14,126 +14,63 @@ export const SPRITE_SIZE = 12;
 
 export const SPRITES: Record<Kind, Sprite> = {
   keeper: {
-    colors: { h: '#f2e5c9', f: '#f7cfa0', k: '#33303b', r: '#b5764a', g: '#8a5a33', L: '#ffd966' },
+    colors: { l: '#daf765', g: '#85ba31', m: '#38733b', f: '#ffdb9e', k: '#2a2428', r: '#dc4424', o: '#ff7431', a: '#ef9626', w: '#fff8a1', b: '#763b27' },
     rows: [
-      '............',
-      '....hhhh....',
-      '...hhhhhh...',
-      '...hffffh...',
-      '...hfkfkh...',
-      '...hffffh...',
-      '....rrrr....',
-      '...rrrrrr...',
-      '..grrrrrrg..',
-      '..Lrrrrrr...',
-      '..LL.rrrr...',
-      '....r..r....',
+      '...lg..lg...', '....mgmg....', '...llgggm...', '..lggggggm..',
+      '..ggffffgm..', '..gfkffkfm..', '..mmffffmm..', '.k.ooooorr..',
+      'aka.gggm.rr.', 'awa.glgmm.r.', 'aaa.gggmm...', '....bb.bb...',
     ],
   },
   sprout: {
-    colors: { s: '#6d4930', b: '#a97c50', f: '#eecfa4', k: '#2f2a26', n: '#4a3428' },
+    colors: { s: '#83422e', b: '#b46538', f: '#ffe3a9', k: '#261e28', n: '#553031', h: '#ed9652', p: '#fa9a74', g: '#81b932' },
     rows: [
-      '............',
-      '............',
-      '..s..s..s...',
-      '.sssssss....',
-      '.sssssssss..',
-      '.ssssssbff..',
-      'ssssssbfkf..',
-      'sssssbbfffn.',
-      '.ssssbbbff..',
-      '.bbbbbbbb...',
-      '..bb...bb...',
-      '............',
+      '............','...g..gg....','..h.gg...h..','..bhbh..bh..',
+      '.hbbbhbbbs..','.bsbbsbfff..','hsbhsbffkff.','bsbbsbfffffk',
+      '.ssbsbfppff.','..ssbfffff..','...nn..nn...','............',
     ],
   },
   hopper: {
-    colors: { w: '#eae6dc', p: '#f0b0c0', k: '#2f2a33' },
+    colors: { w: '#fff9e2', p: '#feaa9c', k: '#36232b', m: '#ded1bd', r: '#e47a64', a: '#f8ac36' },
     rows: [
-      '...w....w...',
-      '..ww....ww..',
-      '..wp....pw..',
-      '..wp....pw..',
-      '..ww....ww..',
-      '...wwwwww...',
-      '..wwwwwwww..',
-      '..wkwwwwkw..',
-      '..wwwpwwww..',
-      '..wwwwwwww..',
-      '...wwwwww...',
-      '...ww..ww...',
+      '..ww....ww..','.wpw....wpw.','.wpw....wpw.','..pw....wp..',
+      '..wwwwwwww..','.wwwwwwwwww.','.wwkwwwwkww.','.wpwwrrwwpw.',
+      '..mwwwwwwm..','...aaamaa...','..wwmmmmww..','..mm....mm..',
     ],
   },
   slink: {
-    colors: { o: '#c98a4b', m: '#5a4632', c: '#f0e0c8', k: '#2f2a26' },
+    colors: { o: '#f98830', h: '#ffb345', m: '#7c3d32', c: '#fff0c9', k: '#30242d', b: '#c84c25' },
     rows: [
-      '............',
-      '.m.m........',
-      '.ccc........',
-      '.mkmc.......',
-      '.cccoo......',
-      '..ooooooo...',
-      '..oooooooo..',
-      '...ooooooom.',
-      '..oo....oo..',
-      '............',
-      '............',
-      '............',
+      '............','.m.....m....','.om...mo....','.ohhhhoo..c.',
+      '.ooooooo.ccc','.ckooookc.oo','..cckkcc.ooo','...cccoobbo.',
+      '...ccooobb..','...bbobbb...','...mm..mm...','............',
     ],
   },
   rumble: {
-    colors: { g: '#7d7f88', w: '#f0f0ea', k: '#26242c', b: '#3c3a45' },
+    colors: { g: '#7d8397', w: '#fff6de', k: '#181b2a', b: '#414258', s: '#a8adba', r: '#f49741' },
     rows: [
-      '............',
-      '..b......b..',
-      '..gggggggg..',
-      '..wbwwwwbw..',
-      '..wbkwwkbw..',
-      '..wwwwwwww..',
-      '..gggggggg..',
-      '.gggggggggg.',
-      '.gggggggggg.',
-      '..gggggggg..',
-      '..bb....bb..',
-      '............',
+      '............','..b......b..','..ggssssgg..','.wwbbwwbbww.',
+      '.wbkbwwbkbw.','.wbbwwwwbbw.','.ggwwkkwwgg.','..brrwwrrb..',
+      '.gggbbbbggg.','.gbbbbbbbbg.','..bb....bb..','............',
     ],
   },
   duchess: {
-    colors: { w: '#f6f3fb', v: '#cfc3e8', k: '#33303b', y: '#e8c25a' },
+    colors: { w: '#fff9ea', v: '#cdc6e8', k: '#33303b', y: '#ffbb39', b: '#7568a8' },
     rows: [
-      '...ww..w....',
-      '...www......',
-      '...wkwyy....',
-      '....ww......',
-      '....ww......',
-      '...wwww.....',
-      '..wwwwww....',
-      '..vvwwww....',
-      '..vvvwww....',
-      '...vvww.....',
-      '....y.......',
-      '....y..y....',
+      '...yy..y....','...www......','..vwkwyyy...','...vww......',
+      '....vw......','....vw....w.','..wwwww..vw.','.wwvwwwwwwv.',
+      '..vvbvwwvv..','...vvvbb....','....y.y.....','....y..yy...',
     ],
   },
   thistle: {
-    colors: { v: '#9a6bd0', k: '#2a2333', g: '#5d8f4a' },
+    colors: { v: '#9952cc', h: '#df8cf5', k: '#321f4b', g: '#297054', m: '#6db64b', f: '#fed874', b: '#663493' },
     rows: [
-      '..v..v..v...',
-      '...vvvvv....',
-      '..vvvvvvv...',
-      '..vkvvvkv...',
-      '..vvvvvvv...',
-      '...vvvvv....',
-      '....ggg.....',
-      '...g.g.g....',
-      '.....g......',
-      '.....g......',
-      '....ggg.....',
-      '............',
+      '.....h......','..h..v...h..','..vvhhv.vv..','...hhvvvv...',
+      '..hvvvvvvb..','..vbkkkkbb..','..bkfkkfkb..','...bbkkbb...',
+      '.mg..gg..mm.','..mggggggg..','....gggg....','...gg..gg...',
     ],
   },
   tumbleweed: {
-    colors: { t: '#c2a15e', d: '#8a7040', k: '#2f2a26' },
+    colors: { t: '#e09656', d: '#a3535d', k: '#331e41' },
     rows: [
       '............',
       '............',
@@ -281,15 +218,28 @@ export function drawRankBadge(
   }
 }
 
-export function drawSprite(ctx: CanvasRenderingContext2D, kind: Kind, px: number, py: number) {
+export function drawSprite(ctx: CanvasRenderingContext2D, kind: Kind, px: number, py: number, squash = false) {
   const spr = SPRITES[kind];
+  // Drop a scanline at the waist on impact, keeping the feet anchored.
+  const sy = (y: number) => py + y + (squash && y < 8 ? 1 : 0);
+  ctx.fillStyle = '#282032';
+  for (let y = 0; y < spr.rows.length; y++) {
+    const row = spr.rows[y];
+    for (let x = 0; x < row.length; x++) {
+      if (!spr.colors[row[x]]) continue;
+      if (!spr.colors[row[x - 1]]) ctx.fillRect(px + x - 1, sy(y), 1, 1);
+      if (!spr.colors[row[x + 1]]) ctx.fillRect(px + x + 1, sy(y), 1, 1);
+      if (spr.rows[y - 1]?.[x] === '.') ctx.fillRect(px + x, sy(y) - 1, 1, 1);
+      if (spr.rows[y + 1]?.[x] === '.') ctx.fillRect(px + x, sy(y) + 1, 1, 1);
+    }
+  }
   for (let y = 0; y < spr.rows.length; y++) {
     const row = spr.rows[y];
     for (let x = 0; x < row.length; x++) {
       const c = spr.colors[row[x]];
       if (c) {
         ctx.fillStyle = c;
-        ctx.fillRect(px + x, py + y, 1, 1);
+        ctx.fillRect(px + x, sy(y), 1, 1);
       }
     }
   }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { movesFor, pieceAt } from './board';
 import { FIGHTS_PER_REGION, generateFights, REGION_NAMES, regionOf, SURFACE_FIGHTS } from './ladder';
 import { afterFightWon, buildFightConfig, newRun } from './run';
-import { apply, newSession, replay, retryFight, type Session } from './session';
+import { apply, newSession, replay, retryFight, undoMove, type Session } from './session';
 
 describe('run', () => {
   it('every fight lineup fits the board with no overlaps', () => {
@@ -223,5 +223,49 @@ describe('session', () => {
     expect(retried.resolveDue).toBe(false);
     expect(retried.log.at(-1)!.t).toBe('begin'); // parked at the top of the fight
     expect(snap(retried)).toEqual(cleanStart); // the exact board you first walked into
+  });
+});
+
+describe('flower paths', () => {
+  it('replays and rewinds a sunbell step without moving the bramble', () => {
+    const s = newSession(21);
+    apply(s, { t: 'begin', path: 'sun' });
+    const f = s.fight!;
+    const [to] = f.flowers;
+    const sprout = pieceAt(f, to.x, to.y + 1)!;
+    const intent = f.telegraphs.slice();
+    expect(apply(s, { t: 'move', id: sprout.id, to })).toBe(true);
+    expect(f.flowers).toHaveLength(0);
+    expect(s.resolveDue).toBe(false);
+    expect(f.freeMoveActive).toBe(true);
+    expect(f.telegraphs).toEqual(intent);
+    expect(replay(21, s.log).fight?.freeMoveActive).toBe(true);
+    const rewound = undoMove(s);
+    expect(rewound.fight?.flowers).toEqual([to]);
+    expect(rewound.fight?.pieces).toEqual(retryFight(s).fight?.pieces);
+    const keeper = f.pieces[0];
+    expect(apply(s, { t: 'move', id: keeper.id, to: movesFor(f, keeper)[0] })).toBe(true);
+    expect(s.resolveDue).toBe(true);
+    expect(apply(s, { t: 'resolve' })).toBe(true);
+    expect(undoMove(s).fight?.freeMoveActive).toBe(true);
+    expect(replay(21, s.log).fight?.telegraphs).toEqual(f.telegraphs);
+  });
+
+  it('places flowers on distinct open tiles and keeps boss and legacy boards unchanged', () => {
+    const run = newRun(89);
+    for (let i = 0; i < run.fights.length; i++) {
+      run.fightIndex = i;
+      if ((i + 1) % FIGHTS_PER_REGION === 0) continue;
+      const { cfg } = buildFightConfig(run, 'bloom');
+      const flowers = new Set(cfg.flowers!.map(p => p.x + cfg.w * p.y));
+      expect(flowers.size).toBe(3);
+      for (const p of [...cfg.friends, ...cfg.enemies]) expect(flowers.has(p.x + cfg.w * p.y)).toBe(false);
+    }
+    const legacy = replay(89, [{t: 'begin'}]);
+    expect(legacy.fight?.flowers).toEqual([]);
+    const boss = newSession(89);
+    boss.run.fightIndex = FIGHTS_PER_REGION - 1;
+    expect(apply(boss, { t: 'begin', path: 'bloom' })).toBe(false);
+    expect(apply(boss, { t: 'begin' })).toBe(true);
   });
 });

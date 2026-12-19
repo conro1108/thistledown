@@ -9,6 +9,8 @@ import type { Sprite } from './sprites';
 export const ICON_SIZE = 12;
 
 export type IconName =
+  | 'play' | 'sun' | 'book' | 'expand' | 'menu' | 'back'
+  | 'sunbell' | 'windbell'
   | 'daisy'
   | 'blossom'
   | 'bloom'
@@ -56,6 +58,56 @@ const FLOWER_ROWS = [
 ];
 
 export const ICONS: Record<IconName, Sprite> = {
+  play: {
+    colors: { a: '#53341b', b: '#855021' },
+    rows: [
+      '............','...a........','...aaa......','...aaaaa....',
+      '...aaaaaaa..','...aaaaaaaa.','...aaaaaaab.','...aaaaaab..',
+      '...aaaab....','...aab......','...b........','............',
+    ],
+  },
+  sun: {
+    colors: { y: '#ffda58', a: '#ed9139', w: '#fff7ac' },
+    rows: [
+      '.....yy.....','.y...yy...y.','..y......y..','....yyyy....',
+      '...ywwwyy...','yy.ywyyyy.yy','yy.yyyyya.yy','...yyyyya...',
+      '....aaaa....','..y......y..','.y...yy...y.','.....yy.....',
+    ],
+  },
+  book: {
+    colors: { p: '#fff5c0', o: '#db9c58', b: '#af5e36', r: '#f45a3b', s: '#704329' },
+    rows: [
+      '............','..ppp..ppp..','.pppppopppp.','bppppooppppb',
+      'bpoopoppoopb','bppppopppppb','bpoopoppoopb','bppppopppppb',
+      'bppppooopppb','boooorroooob','.bbbbrrbbbb.','.....r......',
+    ],
+  },
+  expand: {
+    colors: { w: '#fff4cb' },
+    rows: [
+      '............','.wwww..wwww.','.wwww..wwww.','.ww......ww.',
+      '.ww......ww.','............','............','.ww......ww.',
+      '.ww......ww.','.wwww..wwww.','.wwww..wwww.','............',
+    ],
+  },
+  menu: {
+    colors: { w: '#fff4cb' },
+    rows: [
+      '............','............','.wwwwwwwwww.','.wwwwwwwwww.',
+      '............','.wwwwwwwwww.','.wwwwwwwwww.','............',
+      '.wwwwwwwwww.','.wwwwwwwwww.','............','............',
+    ],
+  },
+  back: {
+    colors: { w: '#fff4cb' },
+    rows: [
+      '............','....ww......','...ww.......','..ww........',
+      '.wwwwwwww...','.wwwwwwwww..','..ww.....ww.','...ww....ww.',
+      '....ww...ww.','........ww..','......www...','............',
+    ],
+  },
+  sunbell: { colors: { p: '#ffda47', c: '#fffdd1' }, rows: FLOWER_ROWS },
+  windbell: { colors: { p: '#59ecff', c: '#fffdd1' }, rows: FLOWER_ROWS },
   daisy: { colors: { p: '#f6f3e8', c: '#ffd166' }, rows: FLOWER_ROWS },
   blossom: { colors: { p: '#f0a8c0', c: '#d86a90' }, rows: FLOWER_ROWS },
   bloom: { colors: { p: '#cdb8f0', c: '#f6f3e8' }, rows: FLOWER_ROWS },

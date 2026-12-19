@@ -8,7 +8,7 @@ Deliberately zero chess in the name — the con only works if the box doesn't sa
 A cozy pixel-art tactics roguelike. You're a small Keeper leading a band of woodland
 critters through a meadow that's been overgrown by the Bramble. Each critter happens to
 move exactly like a chess piece — but nobody ever says the word "chess." Fights are
-short tactical puzzles on small boards with fully telegraphed enemy moves. Between
+short tactical puzzles on small boards with increasingly subtle enemy tells. Between
 fights you recruit new friends, brew upgrades at the campfire, and push toward the
 Bramble Heart at the end of each region.
 
@@ -59,10 +59,24 @@ ever sit down at a real board, it will feel familiar. That's the whole con.
 
 ## Core combat
 
-- Turn-based on small boards: **5×5 early, up to 8×8 late**. Boards have terrain —
-  ponds (impassable), tall grass (hides telegraph until adjacent — introduced late, and
-  sparingly), flower tiles (buffs), mud (a piece landing there stops any further
-  effects/skills that turn).
+- The opening drops directly into Meadow Edge, a 6×6 fight. Later boards reach 8×8.
+- A flower belongs to the square until a friend lands on it. Crossing over it or
+  having a bramble sit on it leaves it available.
+- **Sunbell** grants one immediate non-capturing step with any friend. A catch
+  that also earns Second Breakfast awards a single step.
+- **Moonflowers** offer a second way to clear the board. Pick all three in any
+  order or catch every bramble, whichever happens first.
+- **Windbells** knock adjacent brambles one square away from the landing.
+  Occupied squares and edges stop the push. All affected brambles lose their
+  committed moves, even on a collision. Other moves still check legality.
+- The first clearing introduces a sunbell. Later ordinary clearings offer
+  moonflowers or sunbells, with windbells replacing sunbells in the third
+  clearing of each region. The same enemies wait on either path.
+  Boss boards have no flowers. Cornering is the only way past a Heart.
+- The player can undo a move while the clearing is live. Undo replays the log
+  up to the last player decision and restores the same enemy plans. Defeat
+  offers a fresh attempt at the whole clearing.
+
 - **Pure chess capture, both directions**: land on a square, take what's there. No HP,
   no damage math (exceptions only for bosses). This is the cleanest possible teaching
   loop and keeps turns fast.
@@ -185,8 +199,8 @@ Slay-the-Spire-shaped, kept simple:
 
 ## Onboarding (no tutorial screens)
 
-Run 1, fight 1 is a 5×5 board, the Keeper, two Sprouts, and two Thistles that walk
-straight into your spines. Every mechanic is introduced by a fight that's *about* it,
+The opening board gives the Keeper two Sprouts and a Hopper. Four Thistles
+face them across the clearing. A sunbell sits one step ahead of a Sprout. Every mechanic is introduced by a fight that's *about* it,
 Into-the-Breach style. Text budget per new concept: one speech bubble. If a mechanic
 needs a paragraph, redesign the mechanic.
 

@@ -178,10 +178,11 @@ export function journalStrip(journal: Journal, onFace: (kind: Kind) => void): HT
     const isMet = met(journal, k);
     const f = face(k, isMet);
     if (isMet) {
-      f.classList.add('tap');
-      f.onclick = () => onFace(k);
-    }
-    faces.append(f);
+      const button = document.createElement('button');
+      button.append(f);
+      button.onclick = () => onFace(k);
+      faces.append(button);
+    } else faces.append(f);
   }
   el.append(faces);
   const line = document.createElement('span');

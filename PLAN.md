@@ -12,6 +12,14 @@ ahead of what's built.
 
 ## Done
 
+**Woodland redesign** — full-window valley and glade paintings, original pixel
+lettering, new critters, animated landings and petals. The first fight opens
+directly. The Field Guide combines the journal with movement notes. Remaining
+ordinary fights offer flower paths, and the Journey menu exposes retry, sound
+and return to title. Undo rebuilds the prior decision from the seed. Existing
+v7 logs without a path replay with their original empty terrain.
+
+
 **Core loop** — engine (movement + threats for all kinds), fight loop (telegraph →
 player move → resolve → re-telegraph, win/lose), canvas renderer, input + HUD.
 
@@ -54,7 +62,7 @@ Legs (Hopper's stretched L), Sidestep/Underbrush (Slink), Cornering (Rumble turn
 corner mid-charge). Gated behind region + owning that kind.
 
 **Shared choice-scene UI** — recruits/camp/trinkets/honeycake/promotion all use one
-card-picker: tap to study (sprite, blurb, 5×5 movement preview), explicit confirm.
+card-picker: tap a card to choose. The Field Guide explains movement during fights.
 
 **Mobile UX** — split engine (`playerMove` / `resolveEnemyTurn`) so enemy moves are a
 watchable beat; full `100dvh` flex layout with cozy sky backdrop; roster is real
@@ -62,7 +70,7 @@ watchable beat; full `100dvh` flex layout with cozy sky backdrop; roster is real
 tap-to-inspect any piece's threat squares. Stalemate guard (`playerHasMove()` auto-waits, loudly).
 
 **Save** — `session.ts` decision-log state machine (seed + log in localStorage, replayed
-to reconstruct — never raw board state). Title screen "Keep going" resumes mid-fight.
+to reconstruct — never raw board state). Title screen “Continue” resumes mid-fight.
 Key bumped whenever an engine change breaks replay; unreplayable logs are discarded.
 
 **PWA** — `manifest.webmanifest`, hand-rolled pixel icons (`scripts/make-icons.mjs`,
@@ -76,22 +84,20 @@ piece-pick blips, win/lose jingles. Deduped per drain, gentle master gain,
 persisted mute toggle in the HUD, iOS-safe unlock on first gesture.
 
 **Per-region look** — `render/themes.ts` gives all six regions their own palette,
-driving the backdrop (sky/treeline/water/motes — fireflies → wisps → spores →
-frost, sun vs. crescent), the board grass, and the overlay/card chrome (CSS vars
-set on `<html>` per region). The Meadow glows golden; the Worldroot is a cold
-lightless indigo.
+driving the backdrop (woodland tint and motes), the board grass, and the overlay/card chrome (CSS vars
+set on `<html>` per region). The Meadow glows golden and the Worldroot is a cold indigo.
 
 **The trail & the journal** — the clearing intro is a map (`ui/trail.ts`): one
 row per region, cleared clearings bloom, the Keeper stands on the current one,
 campfire and Heart marked; the faces waiting in the clearing sit under it, with
 a `new:` tag for a creature never met. The journal (localStorage, never reset)
-keeps creatures met, deepest clearing, runs and wins — the title shows it as a
+keeps creatures met, deepest clearing, runs and wins — the Field Guide shows it as a
 strip of faces filling in, and a lost run ends on a recap (how far, who was new)
-rather than nothing. Daily seed on the title (`Today's meadow`).
+rather than nothing. Daily seed on the title (`Daily Run`).
 
 ## P2 — Open
 
-- [ ] **Real art pass** — current sprites are placeholders-with-charm.
+- [x] **Woodland art pass** — see ART.md for the background sources.
 - [ ] **Balance pass on the 24-fight ladder** — dial curve, budgets, spread timings,
       and dual-boss difficulty are all first guesses. Playtest and tune.
 

@@ -16,6 +16,7 @@ import { persist } from './storage';
 /** Dev mode: ?dev in the URL, or five quick taps on the clearing name. */
 let devMode =
   new URLSearchParams(location.search).has('dev') || localStorage.getItem('overgrown.dev') === '1';
+devBtn.hidden = !devMode;
 let devTaps: number[] = [];
 
 hudName.addEventListener('click', () => {
@@ -25,6 +26,7 @@ hudName.addEventListener('click', () => {
   if (devTaps.length >= 5) {
     devTaps = [];
     devMode = !devMode;
+    devBtn.hidden = !devMode;
     try {
       localStorage.setItem('overgrown.dev', devMode ? '1' : '0');
     } catch {

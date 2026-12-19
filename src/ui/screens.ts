@@ -1,24 +1,26 @@
 // Run flow: which screen the session's stage calls for, and every card on the
 // path — title, clearing intro, aftermath/recruit, trinket, campfire, promotion.
+import { isMuted } from '../audio';
 import { movesFor } from '../game/board';
-import { DEEP_FIGHTS, REGION_NAMES, regionOf, themeRegion } from '../game/ladder';
+import { DEEP_FIGHTS, FIGHTS_PER_REGION, isBossIndex, REGION_NAMES, regionOf, themeRegion } from '../game/ladder';
 import type { PromotionKind } from '../game/fight';
 import { KIND_INFO, ROSTER_CAP, TEMP_LIFESPAN, TRINKETS, UPGRADES } from '../game/run';
-import { movesThisClearing, newSession, retryFight, totalMoves } from '../game/session';
+import { movesThisClearing, newSession, retryFight, totalMoves, undoMove } from '../game/session';
 import { iconHTML, type IconName } from '../render/icons';
 import { TILE } from '../render/scene';
 import { themeFor } from '../render/themes';
-import { canvas, hintEl, historyBar } from './dom';
+import { canvas, hintEl, historyBar, app, menuBtn, undoBtn, overlayEl, soundBtn } from './dom';
 import { cap, listKinds, plural, refreshHud, restingHint } from './hud';
 import { applyRegionTheme, rainPetals, showChoiceScene, showOverlay, showTitle, type Choice, type SceneOption } from './overlay';
 import { sizeCanvas } from './render';
 import { MOVE_TAG, OBJECTIVE, S, TRINKET_ICONS, UPGRADE_ICONS } from './state';
-import type { Kind } from '../game/types';
+import type { Kind, Path } from '../game/types';
 import {
   deepestIsThisRun,
   doEntry,
   loadJournal,
   loadSave,
+  loadScores,
   metThisRun,
   noteFight,
   noteRunStart,
@@ -27,51 +29,88 @@ import {
   recordClearing,
   recordRun,
 } from './storage';
-import { castHere, journalStrip, metRow, trailEl, whereLabel } from './trail';
+import { castHere, face, journalStrip, metRow, trailEl, whereLabel } from './trail';
 import { beginEnemyTurn, cancelBeat, drainEvents, proceedAfterPlayerAction, scheduleBeat } from './turn';
 
 // ---------- run flow ----------
 
 export function title() {
-  applyRegionTheme(themeFor(0)); // the title sits at the meadow's edge
-  // a run you never actually played (no moves yet) isn't worth resuming —
-  // don't make the player choose between two identical fresh starts
-  const loaded = loadSave();
-  const saved = loaded && loaded.log.some((e) => e.t === 'move') ? loaded : null;
-  const journal = loadJournal();
+  cancelBeat();
+  S.history = S.drag = S.fight = S.sess = S.run = null;
+  S.devDirty = false;
+  app.classList.add('home');
+  applyRegionTheme(themeFor(0));
+  const saved = loadSave();
   const choices: Choice[] = [];
-  if (saved) {
-    const friends = saved.run.companions.filter((c) => !c.shaken).length + 1;
-    const daily = saved.run.seed === dailySeed() ? 'Today’s meadow · ' : '';
-    choices.push({
-      label: 'Keep going',
-      sub: `${daily}${whereLabel(saved.run.fightIndex)}, ${friends} of you on the path.`,
-      fn: () => {
-        S.sess = saved;
-        stageUi();
-      },
-    });
-  }
-  choices.push({
-    label: saved ? 'Start fresh' : 'Set out',
-    sub: saved ? 'The old path grows over.' : undefined,
-    fn: () => startRun(),
+  if (saved) choices.push({
+    icon: 'play', primary: true, label: 'Continue',
+    fn: () => { S.sess = saved; stageUi(); },
   });
-  // the shared daily path is for the returning player; a first-timer gets one door
-  if (journal.runs > 0) {
-    choices.push({
-      label: 'Today’s meadow',
-      sub: `One shared path for everyone, just for today.${saved ? ' The old path grows over.' : ''}`,
-      fn: () => startRun(dailySeed()),
-    });
-  }
-  showTitle(choices, journalStrip(journal, bestiaryCard));
+
+  const start = (daily: boolean) => {
+    const begin = () => startRun(daily ? dailySeed() : undefined);
+    if (!saved && !daily) return begin();
+    showOverlay(daily ? 'Daily Run' : 'New Journey',
+      (daily ? 'The same trail for everyone today. A new one grows at midnight.' : '') +
+      (saved ? `<span class="objective">Starting over replaces your saved journey at ${whereLabel(saved.run.fightIndex)}.</span>` : ''),
+      [{ label: daily ? 'Start daily run' : 'Start again', primary: true, fn: begin }, { label: 'Back', fn: title }]);
+  };
+  choices.push(
+    { icon: saved ? 'sprout' : 'play', label: 'New Journey', primary: !saved, fn: () => start(false) },
+    { icon: 'sun', label: 'Daily Run', fn: () => start(true) },
+    { icon: 'book', label: 'Field Guide', fn: () => guide(title) },
+  );
+  showTitle(choices);
 }
 
-/** Tap a met creature on the title: how it moves, then back to the meadow's edge. */
-function bestiaryCard(kind: Kind) {
-  showOverlay(KIND_INFO[kind].title, KIND_INFO[kind].blurb, [{ label: 'Back', fn: title }], [metRow([kind])]);
+function guide(back: () => void) {
+  const journal = loadJournal();
+  const best = loadScores().run;
+  const again = () => guide(back);
+  const inspect = (kind: Kind) => showOverlay(KIND_INFO[kind].title, KIND_INFO[kind].blurb,
+    [{ label: 'Field Guide', fn: again }], [face(kind)]);
+  const friends = document.createElement('div');
+  friends.className = 'friends';
+  for (const kind of ['keeper','sprout','hopper','slink','rumble','duchess'] as const) {
+    const btn = document.createElement('button');
+    btn.append(face(kind), kind === 'keeper' ? 'Keeper' : KIND_INFO[kind].title);
+    btn.onclick = () => inspect(kind);
+    friends.append(btn);
+  }
+  const strip = journalStrip(journal, inspect);
+  showOverlay('Field Guide',
+    `Move one friend per turn. Tap or drag to a lit square. Land on a bramble to catch it. Keep the Keeper safe!
+    <span class="guide-line">Purple arrows show planned moves. Red arrows warn of attacks. Block a path or catch the attacker first.</span>
+    <span class="guide-line">${iconHTML('sunbell')} Sunbells give a bonus step without a catch.
+    <br>${iconHTML('windbell')} Windbells push adjacent brambles back one square and cancel their moves, even if blocked.
+    <br>${iconHTML('blossom')} Pick three moonflowers or catch every bramble to win.</span>
+    <span class="guide-line">Reach the far edge with a Sprout to help it grow. Surround a Heart so it has nowhere safe to go.</span>
+    ${best == null ? '' : `<span class="objective">Best journey · ${plural(best, 'move')}</span>`}`,
+    [{ label: 'Back', fn: back }], strip ? [friends, strip] : [friends]);
 }
+
+export function journeyMenu() {
+  if (!S.run || !S.sess || S.sess.stage !== 'fight' || S.phase !== 'player' || S.history) return;
+  const run = S.run;
+  const daily = run.seed === dailySeed() ? 'Daily Run · ' : '';
+  showOverlay('Journey', daily + whereLabel(run.fightIndex), [
+    { label: 'Resume', primary: true, fn: () => canvas.focus() },
+    { label: 'Field Guide', fn: () => guide(journeyMenu) },
+    { label: isMuted() ? 'Turn sound on' : 'Mute sound', fn: () => { soundBtn.click(); journeyMenu(); } },
+    { label: 'Retry clearing', fn: () => showOverlay('Retry clearing?', 'Return to your first move in this clearing.', [
+      { label: 'Retry', primary: true, fn: retryClearing }, { label: 'Back', fn: journeyMenu },
+    ]) },
+    { label: 'Main menu', fn: title },
+  ], [trailEl(run)]);
+}
+
+menuBtn.onclick = journeyMenu;
+undoBtn.onclick = () => {
+  if (!S.sess || S.history || S.devDirty || S.phase !== 'player') return;
+  S.sess = undoMove(S.sess);
+  persist();
+  stageUi();
+};
 
 /** The same meadow for everyone today — a small hash of the local date. */
 function dailySeed(): number {
@@ -82,9 +121,8 @@ function dailySeed(): number {
   return (h >>> 0) % 2147483647;
 }
 
-
-
 function startRun(seed = Date.now() % 2147483647) {
+  S.devDirty = false;
   S.sess = newSession(seed);
   persist();
   stageUi();
@@ -100,9 +138,10 @@ function retryClearing() {
 
 /** Show whatever screen the session's stage calls for. */
 
-
 export function stageUi() {
   if (!S.sess) return;
+  app.classList.remove('home');
+  overlayEl.classList.add('hidden');
   S.run = S.sess.run;
   S.fight = S.sess.fight;
   applyRegionTheme(themeFor(themeRegion(S.run.fightIndex, S.run.deep)));
@@ -141,23 +180,24 @@ function fightIntro() {
   if (!S.run) return;
   const run = S.run;
   const spec = run.fights[run.fightIndex];
-  showOverlay(
-    spec.name,
-    `${spec.intro}<span class="objective">${iconHTML('daisy')} ${spec.objective ?? OBJECTIVE}</span>`,
-    [
-      {
-        label: 'Onward',
-        fn: () => {
-          // a run counts from its first step in, not from the title button
-          if (S.sess && S.sess.log.length === 0) noteRunStart();
-          noteFight(run, spec);
-          doEntry({ t: 'begin' });
-          enterFight(false);
-        },
-      },
-    ],
-    [trailEl(run), castHere(spec, loadJournal())],
-  );
+  const begin = (path?: Path) => {
+    if (S.sess && S.sess.log.length === 0) noteRunStart();
+    noteFight(run, spec);
+    doEntry({ t: 'begin', path });
+    enterFight(false);
+  };
+  if (run.fightIndex === 0) return begin('sun');
+  const boss = isBossIndex(run.fightIndex);
+  const paths: Choice[] = boss ? [
+    { label: 'Enter clearing', primary: true, fn: () => begin() },
+  ] : [
+    run.fightIndex % FIGHTS_PER_REGION === 2
+      ? { icon: 'windbell', label: 'Windbell path', sub: 'Catch every bramble. Blue flowers push nearby brambles back and stop their moves.', fn: () => begin('wind') }
+      : { icon: 'sunbell', label: 'Sunbell path', sub: 'Catch every bramble. The golden flower grants a bonus step.', fn: () => begin('sun') },
+    { icon: 'blossom', label: 'Moonflower path', sub: 'Pick three pink flowers or catch every bramble.', fn: () => begin('bloom') },
+  ];
+  showOverlay(spec.name, spec.intro + (boss ? `<span class="objective">${spec.objective ?? OBJECTIVE}</span>` : ''),
+    paths, [trailEl(run), castHere(spec, loadJournal())]);
 }
 
 /** Set up the board UI for the session's current fight (fresh or resumed). */
@@ -166,6 +206,8 @@ function enterFight(resume: boolean) {
   S.fight = S.sess.fight;
   S.companionPieceId = new Map(S.sess.lineup.map((compIdx, j) => [compIdx, 2 + j]));
   S.phase = 'player';
+  S.drag = null;
+  S.cursor = null;
   S.selected = null;
   S.inspect = null;
   S.fx = [];
@@ -175,13 +217,14 @@ function enterFight(resume: boolean) {
   S.blockedNote = null;
   S.savedBy = null;
   S.tempoKind = null;
+  S.tacticNote = null;
   S.history = null;
   historyBar.classList.add('hidden');
   canvas.width = S.fight.w * TILE;
   canvas.height = S.fight.h * TILE;
   document.querySelector('#board-wrap')!.classList.remove('idle');
-  requestAnimationFrame(sizeCanvas);
-  hintEl.innerHTML = restingHint();
+  sizeCanvas();
+  hintEl.innerHTML = S.fight.freeMoveActive ? 'Bonus step! Move any friend to an empty square.' : restingHint();
   refreshHud();
   if (resume && S.sess.stage === 'promotion') {
     promotionChoice();
@@ -219,13 +262,14 @@ export function endOfFightUi() {
   }
   // stage 'post': clearing won, maybe a recruit is watching
   const noteLine = clearingNote();
+  const result = S.fight?.path === 'bloom' && !S.fight.flowers.length ? 'Moonflowers gathered!' : 'Clearing won!';
 
   if (!S.sess.recruitOffers) {
     const why =
       S.run.companions.length >= ROSTER_CAP
         ? 'Camp is full of friends already.'
         : 'The grass is quiet — no one new is watching this time.';
-    showOverlay('Clearing won!', `${why}${noteLine}`, [
+    showOverlay(result, `${why}${noteLine}`, [
       {
         label: 'Onward',
         fn: () => {
@@ -238,7 +282,7 @@ export function endOfFightUi() {
   }
 
   showChoiceScene(
-    'Clearing won!',
+    result,
     `Someone shy is watching from the tall grass…${noteLine}`,
     [
       ...S.sess.recruitOffers.map((kind) => ({
@@ -265,8 +309,6 @@ export function endOfFightUi() {
     'row',
   );
 }
-
-
 
 /** The quiet line under a won clearing: the fewest-moves record, then who's sitting out. */
 function clearingNote(): string {
@@ -310,7 +352,7 @@ function endOfRunUi() {
           primary: true,
           fn: retryClearing,
         },
-        { label: 'Start over', sub: 'A whole new meadow from the top.', fn: () => startRun() },
+        { label: 'Main menu', fn: title },
       ],
       above,
     );
@@ -333,7 +375,7 @@ function endOfRunUi() {
   showOverlay(
     `The meadow is quiet ${iconHTML('daisy', 'p2')}`,
     story + runNote,
-    [{ label: 'New run', fn: () => startRun() }],
+    [{ label: 'Main menu', fn: title }],
     [trailEl(run, { still: true })],
   );
   rainPetals();

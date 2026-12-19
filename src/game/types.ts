@@ -88,6 +88,8 @@ export interface AiDials {
 
 export interface FightEvent {
   type:
+    | 'gust'
+    | 'flower'
     | 'capture'
     | 'shaken'
     | 'blocked'
@@ -129,7 +131,12 @@ export interface SpreadConfig {
   startAt?: number;
 }
 
+export type Path = 'sun' | 'bloom' | 'wind';
+
 export interface FightState {
+  /** Unpicked flowers. The path determines what happens on landing. */
+  flowers: Vec[];
+  path?: Path;
   name: string;
   w: number;
   h: number;

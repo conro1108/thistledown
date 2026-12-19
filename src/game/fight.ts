@@ -1,6 +1,6 @@
 import { inBounds, isPawn, isPinned, isSlider, movesFor, PIECE_VALUE, pieceAt, threatsFor } from './board';
 export { PIECE_VALUE } from './board';
-import type { AiDials, FightState, Kind, Piece, Rng, SpreadConfig, Telegraph, UpgradeId, Vec } from './types';
+import type { AiDials, FightState, Kind, Path, Piece, Rng, SpreadConfig, Telegraph, UpgradeId, Vec } from './types';
 
 export interface Spawn {
   kind: Kind;
@@ -25,6 +25,8 @@ export const NAIVE_DIALS: AiDials = { foresight: 0, caution: 0, bloodlust: 1, te
 export const DEFAULT_SPREAD_GATE = 0.45;
 
 export interface FightConfig {
+  path?: Path;
+  flowers?: Vec[];
   name: string;
   w: number;
   h: number;
@@ -53,6 +55,8 @@ export function createFight(cfg: FightConfig, rng: Rng): FightState {
   ];
   const s: FightState = {
     name: cfg.name,
+    path: cfg.path,
+    flowers: cfg.flowers?.slice() ?? [],
     w: cfg.w,
     h: cfg.h,
     pieces,
@@ -135,6 +139,19 @@ export function playerMove(s: FightState, pieceId: number, to: Vec): boolean {
   p.x = to.x;
   p.y = to.y;
 
+  const flower = s.flowers.findIndex((v) => v.x === p.x && v.y === p.y);
+  if (flower >= 0) {
+    const [at] = s.flowers.splice(flower, 1);
+    s.events.push({ type: 'flower', at, kind: p.kind });
+    if (s.path === 'wind') gust(s, at);
+    if (s.path === 'bloom' && !s.flowers.length) {
+      s.status = 'won';
+      return true;
+    }
+    // A mid-lunge catch on a sunbell still grants just one bonus step.
+    if (s.path === 'sun') s.freeMoves = 1;
+  }
+
   if (enemies(s).length === 0) {
     s.status = 'won';
     return true;
@@ -154,6 +171,25 @@ export function playerMove(s: FightState, pieceId: number, to: Vec): boolean {
   }
 
   return true;
+}
+
+// Each neighbour has a distinct outward ray, so processing order cannot
+// change a collision. A bramble caught in the gust spends its planned action
+// bracing, even if another piece or the edge prevents displacement.
+function gust(s: FightState, at: Vec) {
+  for (const e of enemies(s)) {
+    const dx = e.x - at.x, dy = e.y - at.y;
+    if (e.kind === 'heart' || Math.max(Math.abs(dx), Math.abs(dy)) !== 1) continue;
+    s.telegraphs = s.telegraphs.filter(t => t.pieceId !== e.id);
+    const from = { x: e.x, y: e.y };
+    const to = { x: e.x + dx, y: e.y + dy };
+    if (!inBounds(s, to.x, to.y) || pieceAt(s, to.x, to.y)) {
+      s.events.push({ type: 'blocked', at: from, kind: e.kind });
+    } else {
+      s.events.push({ type: 'gust', at: from, to, kind: e.kind });
+      land(s, e, to);
+    }
+  }
 }
 
 export type PromotionKind = 'hopper' | 'slink' | 'rumble' | 'duchess';
@@ -189,7 +225,7 @@ function settleFork(s: FightState, p: Piece, before: Set<number>) {
 }
 
 /**
- * Second Breakfast: spend a banked extra move. The UI calls this after a
+ * Sunbell or Second Breakfast: spend a banked extra move. The UI calls this after a
  * player move lands; true means stay in the player phase for one more.
  */
 export function takeFreeMove(s: FightState): boolean {

@@ -1,68 +1,41 @@
 // Canvas sizing (integer scale, backdrop horizon) and the rAF draw loop.
 import { themeRegion } from '../game/ladder';
+import { isSlider } from '../game/board';
 import type { Vec } from '../game/types';
 import { drawBackdrop } from '../render/backdrop';
 import { draw, FX_LIFE, TILE, type PosOverrides } from '../render/scene';
 import { themeFor } from '../render/themes';
-import { app, backdropCtx, backdropEl, boardAreaEl, canvas, ctx, hudEl } from './dom';
+import { app, backdropCtx, backdropEl, boardAreaEl, canvas, ctx } from './dom';
 import { DRAG_LIFT } from './input';
 import { S } from './state';
 
 // ---------- sizing & render loop ----------
 
-/** Backdrop buffer state: same pixel size as the board's pixels, so the
- * meadow and the clearing share one pixel grid. floorY is the horizon row. */
-let bgScale = 4;
-let bgFloorY = 40;
-let bgSkyTop = 0;
-
-/** #board-area's vertical padding — must match the `padding` in style.css, as
- * the horizon is placed relative to the board's top edge. */
-const BOARD_PAD_TOP = 16;
-const BOARD_PAD_BOTTOM = 4;
-
 export function sizeCanvas() {
   const area = boardAreaEl.getBoundingClientRect();
-  const appRect = app.getBoundingClientRect();
-  if (area.width < 1 || area.height < 1) return;
-  let scale = bgScale;
-  let boardTopCss: number | null = null;
-  if (S.fight) {
-    const availW = Math.max(60, area.width - 8);
-    const availH = Math.max(60, area.height - 8);
-    scale = Math.max(1, Math.floor(Math.min(availW / canvas.width, availH / canvas.height)));
-    const w = `${canvas.width * scale}px`;
-    if (canvas.style.width !== w) {
-      // guarded: no-op rescales feed the ResizeObserver loop
-      canvas.style.width = w;
-      canvas.style.height = `${canvas.height * scale}px`;
-    }
-    // The board is centred in #board-area's content box, but the backdrop now
-    // spans all of #app — so offset by where the area sits inside it.
-    boardTopCss =
-      area.top -
-      appRect.top +
-      BOARD_PAD_TOP +
-      Math.max(0, (area.height - BOARD_PAD_TOP - BOARD_PAD_BOTTOM - canvas.height * scale) / 2);
+  const {width, height} = app.getBoundingClientRect();
+  if (S.fight && area.width && area.height) {
+    const scale = Math.max(1, Math.floor(Math.min((area.width - 32) / canvas.width, (area.height - 42) / canvas.height)));
+    canvas.style.width = `${canvas.width * scale}px`;
+    canvas.style.height = `${canvas.height * scale}px`;
   }
-  // The backdrop runs behind the whole column — header and roster included —
-  // so the meadow reaches every edge instead of being cut off by chrome.
-  // Integer-scaled like everything else; the buffer rounds up to cover the
-  // app box and the extra sliver is cropped by #app's overflow:hidden.
-  const bw = Math.max(1, Math.ceil(appRect.width / scale));
-  const bh = Math.max(1, Math.ceil(appRect.height / scale));
-  if (backdropEl.width !== bw || backdropEl.height !== bh || bgScale !== scale) {
-    backdropEl.width = bw;
-    backdropEl.height = bh;
-    backdropEl.style.width = `${bw * scale}px`;
-    backdropEl.style.height = `${bh * scale}px`;
-    bgScale = scale;
+  const scale = Math.max(1, Math.round(Math.min(width / 600, height / 335)));
+  const w = Math.ceil(width / scale);
+  const h = Math.ceil(height / scale);
+  if (backdropEl.width !== w || backdropEl.height !== h) {
+    backdropEl.width = w;
+    backdropEl.height = h;
   }
-  // horizon: a few pixels of meadow grass peeking above the board's top edge
-  const floor = boardTopCss != null ? Math.round(boardTopCss / scale) - 4 : Math.round(bh * 0.42);
-  bgFloorY = Math.max(18, Math.min(bh - 12, floor));
-  // the sun/moon hangs below the header, not behind it
-  bgSkyTop = Math.min(bgFloorY - 24, Math.round(hudEl.getBoundingClientRect().height / scale));
+  backdropEl.style.width = `${w * scale}px`;
+  backdropEl.style.height = `${h * scale}px`;
+  const logo = document.querySelector<HTMLCanvasElement>('.wordmark canvas');
+  if (logo) {
+    const phone = width <= height * 0.95;
+    const fit = Math.min(width * (phone ? 0.84 : 0.43) / logo.width, height / 154);
+    const unit = Math.max(2, Math.min(8, Math.round(fit), Math.floor(width * (phone ? 1 : 0.51) / logo.width)));
+    logo.style.width = `${unit * logo.width}px`;
+    logo.style.height = `${unit * logo.height}px`;
+  }
 }
 
 window.addEventListener('resize', sizeCanvas);
@@ -72,6 +45,8 @@ window.addEventListener('orientationchange', () => requestAnimationFrame(sizeCan
 window.visualViewport?.addEventListener('resize', () => requestAnimationFrame(sizeCanvas));
 if ('ResizeObserver' in window) new ResizeObserver(sizeCanvas).observe(boardAreaEl);
 
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let lastFrame = 0;
 let frameErrLogged = false;
 
 export function frame(time: number) {
@@ -90,17 +65,32 @@ export function frame(time: number) {
 }
 
 function renderFrame(time: number) {
+  const ticks = Math.max(0, time - lastFrame) * 0.06;
+  lastFrame = time;
+  if (still.matches) time = 0;
   const theme = themeFor(S.run ? themeRegion(S.run.fightIndex, S.run.deep) : 0);
   const ground: [string, string] = [theme.boardA, theme.boardB];
-  drawBackdrop(backdropCtx, backdropEl.width, backdropEl.height, bgFloorY, time, theme, bgSkyTop);
+  drawBackdrop(backdropCtx, backdropEl.width, backdropEl.height, time, !S.run, theme.tint);
   if (S.history) {
     // a remembered board: no selection, no effects, just the moment
     draw(ctx, S.history.states[S.history.idx].f, { selected: null, hover: null, fx: [], ground }, time);
   } else if (S.fight) {
     let overrides: PosOverrides | undefined;
-    if (S.tweens.length) {
-      const t = Math.min(1, (performance.now() - S.tweenStart) / S.tweenDur);
-      overrides = new Map(S.tweens.map((tw) => [tw.id, lerp(tw.from, tw.to, t)]));
+    if (S.tweens.length && !still.matches) {
+      const elapsed = Math.min(1, (performance.now() - S.tweenStart) / S.tweenDur);
+      overrides = new Map();
+      for (const {id, from, to, pushed} of S.tweens) {
+        const t = pushed ? Math.max(0, (elapsed - 0.54) / 0.46) : elapsed;
+        const kind = S.fight.pieces.find(p => p.id === id)?.kind;
+        if (!kind || t >= 1) continue;
+        const height = kind === 'hopper' || kind === 'tumbleweed' ? 10 : isSlider(kind) ? 1 : 4;
+        const u = Math.min(1, t / 0.76);
+        const travel = isSlider(kind) ? 1 - (1 - u) ** 3 : u * u * (3 - 2 * u);
+        const rebound = (t - 0.76) / 0.24;
+        const lift = t < 0.76 ? 4 * height * u * (1 - u) : height * 0.55 * rebound * (1 - rebound);
+        overrides.set(id, { ...lerp(from, to, travel), lift: Math.round(lift), squash: t >= 0.76 && t < 0.9 });
+      }
+      if (elapsed >= 1) S.tweens = [];
     }
     // a carried critter rides the pointer, centred and lifted clear of the
     // fingertip. Cell coords stay fractional here; the renderer rounds them
@@ -109,7 +99,8 @@ function renderFrame(time: number) {
       overrides = new Map(overrides);
       overrides.set(S.drag.id, {
         x: (S.drag.at.x - TILE / 2) / TILE,
-        y: (S.drag.at.y - TILE / 2 - DRAG_LIFT) / TILE,
+        y: (S.drag.at.y - TILE / 2) / TILE,
+        lift: DRAG_LIFT,
       });
     }
     draw(
@@ -118,7 +109,8 @@ function renderFrame(time: number) {
       {
         selected: S.selected,
         hover: S.inspect,
-        fx: S.fx,
+        cursor: S.cursor,
+        fx: still.matches ? [] : S.fx.filter(f => f.t >= 0),
         carried: S.drag?.moved ? S.drag.id : undefined,
         posOverrides: overrides,
         telegraphOverride: S.frozenTelegraphs ?? undefined,
@@ -127,7 +119,7 @@ function renderFrame(time: number) {
       },
       time,
     );
-    for (const f of S.fx) f.t++;
+    for (const f of S.fx) f.t += ticks;
     // per-kind lifetimes: a trinket save lingers well past a scuffle
     S.fx = S.fx.filter((f) => f.t < FX_LIFE[f.kind]);
   }

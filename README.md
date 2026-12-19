@@ -9,15 +9,21 @@ for a phone, works anywhere.
 
 | | | |
 |---|---|---|
-| ![Title](shots/title.png) | ![Deep in the run](shots/fight.png) | ![The Bramble Heart](shots/boss.png) |
+| ![Title](shots/title.png) | ![Meadow Edge](shots/fight.png) | ![The Bramble Heart](shots/boss.png) |
 
 ## How it plays
 
-Short tactical fights on small boards, Into the Breach rules of engagement:
-every enemy telegraphs its next move, so each turn is a puzzle with perfect
-information. Catch a bramble creature by landing on its square; nothing dies —
-enemies poof into flowers, and captured friends just sit out a fight, Shaken.
-Between fights you recruit, pick trinkets, and brew upgrades at the campfire.
+Select a friend, then choose a glowing square. You can also drag a friend
+or use the arrow keys and Enter. Escape clears a selection or opens the Journey
+menu. The curved arrow undoes a move and the double arrow opens the replay.
+
+Land on a bramble to catch it. A red arrow means a friend is in danger. Block
+the attacker, move out of reach or catch it first. Keep the Keeper safe.
+
+After the first clearing, choose a flower path. Gold sunbells grant a bonus
+step, blue windbells push brambles away and picking all three pink moonflowers
+wins the clearing. Bosses need to be cornered. Between fights you recruit
+friends, pick trinkets and brew upgrades at the campfire.
 
 Sister project to [Cozy Sprites](https://github.com/conro1108/cozy_sprites):
 same 16×16 aesthetic universe, same dry/warm tone. Where Cozy Sprites is a

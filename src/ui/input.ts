@@ -4,14 +4,16 @@ import type { Vec } from '../game/types';
 import { iconHTML } from '../render/icons';
 import { TILE } from '../render/scene';
 import { playSfx, toggleMute, unlockAudio } from '../audio';
-import { canvas, hintEl, soundBtn } from './dom';
+import { journeyMenu } from './screens';
+import { canvas, hintEl, soundBtn, overlayEl } from './dom';
 import { refreshHud, restingHint, tapHint } from './hud';
 import { S } from './state';
-import { attemptMove, pendingBeat, skipEnemyBeat } from './turn';
+import { attemptMove, pendingBeat, skipEnemyBeat, selectPiece } from './turn';
 
 soundBtn.onclick = () => {
   unlockAudio();
   const nowMuted = toggleMute();
+  soundBtn.setAttribute('aria-pressed', String(!nowMuted));
   soundBtn.innerHTML = iconHTML(nowMuted ? 'muted' : 'sound', 'p2');
   if (!nowMuted) playSfx('ui'); // a blip so you hear it come back on
 };
@@ -49,6 +51,8 @@ function legalTarget(pieceId: number, c: Vec): boolean {
 }
 
 canvas.addEventListener('pointerdown', (ev) => {
+  if (!ev.isPrimary || ev.button !== 0) return;
+  S.cursor = null;
   unlockAudio(); // first tap on the board is a valid gesture to start audio
   // A tap that lands mid-animation isn't "too early" any more: it lands the
   // bramble's move now and then does what it was going to do.
@@ -80,13 +84,13 @@ canvas.addEventListener('pointerdown', (ev) => {
   } else {
     S.selected = null;
     S.inspect = null;
-    hintEl.innerHTML = restingHint();
+    hintEl.innerHTML = S.fight.flowers.some(f => f.x === c.x && f.y === c.y) ? flowerHint() : restingHint();
   }
   refreshHud();
 });
 
 canvas.addEventListener('pointermove', (ev) => {
-  if (!S.fight || S.phase !== 'player') return;
+  if (!ev.isPrimary || !S.fight || S.phase !== 'player') return;
   if (S.drag) {
     const at = boardPixel(ev);
     if (!at) return;
@@ -98,10 +102,11 @@ canvas.addEventListener('pointermove', (ev) => {
   }
   const c = cellFromEvent(ev);
   if (c && S.selected == null) S.inspect = c;
+  S.cursor = S.selected != null && c && legalTarget(S.selected, c) ? c : null;
 });
 
 canvas.addEventListener('pointerup', (ev) => {
-  if (!S.drag) return;
+  if (!ev.isPrimary || !S.drag) return;
   const d = S.drag;
   S.drag = null;
   if (canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);
@@ -109,9 +114,76 @@ canvas.addEventListener('pointerup', (ev) => {
   const c = cellFromEvent(ev);
   // dropped somewhere it can't go — the critter hops back and stays selected,
   // so a misjudged drag costs nothing
-  if (c && legalTarget(d.id, c)) attemptMove(d.id, c);
+  const release = { x: d.at.x / TILE - 0.5, y: (d.at.y - DRAG_LIFT) / TILE - 0.5 };
+  if (c && legalTarget(d.id, c)) attemptMove(d.id, c, release);
+  else {
+    const p = S.fight?.pieces.find(q => q.id === d.id);
+    if (!p) return;
+    S.tweens = [{id: p.id, from: release, to: {x: p.x, y: p.y}}];
+    S.tweenStart = performance.now();
+    S.tweenDur = 185;
+    S.inspect = {x: p.x, y: p.y};
+  }
+});
+
+canvas.addEventListener('pointerleave', () => {
+  if (!S.drag) S.cursor = null;
+  if (!S.selected && !S.drag) S.inspect = null;
 });
 
 canvas.addEventListener('pointercancel', () => {
   S.drag = null;
 });
+
+// A keyboard cursor occupies a square, independently of a picked-up friend.
+// Arrow keys enter the board from the roster or the resting screen.
+const navigation: Record<string, Vec> = {
+  ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+};
+document.addEventListener('keydown', (ev) => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || !overlayEl.classList.contains('hidden')) return;
+  if (!S.fight || S.sess?.stage !== 'fight' || S.history || S.drag) return;
+  if (ev.key === 'Escape' && !S.selected) return journeyMenu();
+  const dir = navigation[ev.key];
+  if (!dir && !['Enter', ' ', 'Escape'].includes(ev.key)) return;
+  if (!dir && ev.target instanceof HTMLButtonElement) return;
+  ev.preventDefault();
+  if (pendingBeat) skipEnemyBeat();
+  if (S.fight.status !== 'playing' || S.phase !== 'player') return;
+  canvas.focus({preventScroll: true});
+  if (ev.key === 'Escape') {
+    S.cursor = S.inspect = S.selected = null;
+    hintEl.innerHTML = restingHint();
+    refreshHud();
+    return;
+  }
+  const start = S.fight.pieces.find(p => p.id === (S.selected ?? 1));
+  if (!start) return;
+  const cursor = S.cursor ?? {x: start.x, y: start.y};
+  S.cursor = cursor;
+  if (dir) {
+    cursor.x = Math.max(0, Math.min(S.fight.w - 1, cursor.x + dir.x));
+    cursor.y = Math.max(0, Math.min(S.fight.h - 1, cursor.y + dir.y));
+    if (S.selected == null) S.inspect = {...cursor};
+  } else if (!ev.repeat) {
+    unlockAudio();
+    if (S.selected != null && legalTarget(S.selected, cursor)) return attemptMove(S.selected, {...cursor});
+    const p = pieceAt(S.fight, cursor.x, cursor.y);
+    if (p) selectPiece(p.id);
+    else if (S.fight.flowers.some(f => f.x === cursor.x && f.y === cursor.y)) hintEl.innerHTML = flowerHint();
+  }
+});
+
+function flowerHint() {
+  if (S.fight?.path === 'wind') return 'Windbell · Land here to push adjacent brambles back and cancel their moves.';
+  return S.fight?.path === 'sun'
+    ? 'Sunbell · Land here to move any friend again. The bonus move can’t catch a bramble.'
+    : 'Moonflower · Land here to pick it. Pick all three to win this clearing.';
+}
+
+document.addEventListener('click', ev => {
+  if (!(ev.target instanceof Element) || !ev.target.closest('button') || ev.target.closest('#sound-btn')) return;
+  unlockAudio();
+  playSfx(ev.target.closest('.title .primary') ? 'journey' : 'ui');
+}, true);

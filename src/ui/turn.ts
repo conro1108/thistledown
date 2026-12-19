@@ -22,21 +22,25 @@ export function selectPiece(pieceId: number) {
   refreshHud();
 }
 
-export function attemptMove(pieceId: number, to: Vec) {
+export function attemptMove(pieceId: number, to: Vec, release?: Vec) {
   if (!S.sess || !S.fight || S.phase !== 'player') return;
   const mover = S.fight.pieces.find((p) => p.id === pieceId);
-  const from = mover ? { x: mover.x, y: mover.y } : null;
+  const from = release ?? (mover ? { x: mover.x, y: mover.y } : null);
   if (!doEntry({ t: 'move', id: pieceId, to })) return;
   if (from) {
     S.tweens = [{ id: pieceId, from, to }];
     S.tweenStart = performance.now();
-    S.tweenDur = PLAYER_TWEEN_MS;
+    S.tweenDur = release ? 140 : PLAYER_TWEEN_MS;
   }
   S.selected = null;
   S.inspect = null;
+  S.cursor = null;
   // a plain step gets a soft place-click; a capture speaks for itself in drainEvents
-  if (!S.fight.events.some((e) => e.type === 'capture' || e.type === 'forked' || e.type === 'swapped')) playSfx('move');
+  if (!S.fight.events.some((e) => e.type === 'flower' || e.type === 'capture' || e.type === 'forked' || e.type === 'swapped')) playSfx('move');
+  const firstEffect = S.fx.length;
   drainEvents();
+  // Bursts coincide with contact, just before the landing bounce.
+  for (const f of S.fx.slice(firstEffect)) f.t = -S.tweenDur * 0.045;
   refreshHud();
   proceedAfterPlayerAction();
 }
@@ -55,7 +59,7 @@ export function proceedAfterPlayerAction() {
     return;
   }
   if (!S.sess.resolveDue) {
-    hintEl.innerHTML = `Second Breakfast! ${iconHTML('pancakes')} One more move — a stretch, not a snatch.`;
+    hintEl.innerHTML = `${iconHTML('sparkle')} Bonus step! Move any friend to an empty square.`;
     refreshHud();
     maybeAutoWait();
     return;
@@ -128,10 +132,10 @@ export function beginEnemyTurn() {
   const anyAction = snapTelegraphs.some((t) => t.to);
   const stolen = S.tempoKind ? KIND_INFO[S.tempoKind].title : null;
   S.tempoKind = null;
-  const forkNote = S.forkNote;
-  S.forkNote = null;
+  const tacticNote = S.tacticNote;
+  S.tacticNote = null;
   hintEl.innerHTML =
-    forkNote ??
+    tacticNote ??
     (stolen
       ? `You caught the ${stolen} mid-lunge! ${iconHTML('daisy')}`
       : anyAction
@@ -153,6 +157,7 @@ export function beginEnemyTurn() {
       : stolen
         ? `You caught the ${stolen} mid-lunge — the bramble loses its whole turn! ${iconHTML('daisy')}`
         : 'The bramble holds still — nothing moves this turn. Go!';
+    if (tacticNote) S.blockedNote = tacticNote;
     S.savedBy = null; // only ever describes the turn that just resolved
     doEntry({ t: 'resolve' });
     drainEvents();
@@ -187,7 +192,7 @@ export function beginEnemyTurn() {
             ? null
             : coach(
                 'arrows',
-                'Every arrow is a promise: that creature moves exactly there next turn. Step clear, block the path — or catch it first!',
+                'Purple arrows show where brambles plan to move. Red means a friend is in danger!',
               )) ??
           restingHint();
       refreshHud();
@@ -242,7 +247,14 @@ export function drainEvents() {
     }
   };
   for (const ev of S.fight.events) {
-    if (ev.type === 'blocked') {
+    if (ev.type === 'gust' && ev.to) {
+      S.tacticNote = 'Whoosh! The windbell sweeps nearby brambles off course.';
+      const p = S.fight.pieces.find(q => q.x === ev.to!.x && q.y === ev.to!.y);
+      if (p) S.tweens.push({ id: p.id, from: ev.at, to: ev.to, pushed: true });
+    } else if (ev.type === 'flower') {
+      S.fx.push({ at: ev.at, kind: 'poof', t: 0 });
+    } else if (ev.type === 'blocked') {
+      if (S.phase === 'player') S.tacticNote = 'Blocked! The windbell pins a bramble in place.';
       S.fx.push({ at: ev.at, kind: 'bonk', t: 0 });
       note(
         NOTE_PRI.blocked,
@@ -267,7 +279,7 @@ export function drainEvents() {
     } else if (ev.type === 'forked') {
       S.fx.push({ at: ev.at, kind: 'bonk', t: 0 });
       const frozen = S.fight.pieces.filter((p) => p.stunned).length;
-      S.forkNote =
+      S.tacticNote =
         frozen >= 2
           ? `Fork! ${iconHTML('twig')} Your ${KIND_INFO[ev.kind].title} threatens two at once — both freeze on the spot.`
           : `Fork! ${iconHTML('twig')} Your ${KIND_INFO[ev.kind].title} threatens the Heart and its guard — the guard freezes.`;

@@ -1,14 +1,14 @@
-import { isPawn, isPinned, isSlider, movesFor, pieceAt, threatsFor } from '../game/board';
+import { isPinned, isSlider, movesFor, pieceAt, threatsFor } from '../game/board';
 import type { FightState, Telegraph, Vec } from '../game/types';
 import { ICONS, type IconName } from './icons';
-import { drawRankBadge, drawSprite } from './sprites';
+import { drawRankBadge, drawSprite, RANK_BADGE } from './sprites';
 
 export const TILE = 16;
 
 export interface FX {
   at: Vec;
   kind: 'poof' | 'shaken' | 'bonk' | 'ward' | 'cloak';
-  t: number; // frames elapsed
+  t: number; // elapsed time in 60 Hz ticks
   /** cloak: where the rescued friend drifted to, so the drift can be drawn */
   to?: Vec;
 }
@@ -20,7 +20,7 @@ export interface FX {
  * enough to be read, not just glimpsed.
  */
 export const FX_LIFE: Record<FX['kind'], number> = {
-  poof: 26,
+  poof: 39,
   shaken: 26,
   bonk: 26,
   ward: 54,
@@ -28,11 +28,12 @@ export const FX_LIFE: Record<FX['kind'], number> = {
 };
 
 /** id -> fractional board-cell position, for the enemy-move tween. */
-export type PosOverrides = Map<number, Vec>;
+export type PosOverrides = Map<number, Vec & { lift?: number; squash?: boolean }>;
 
 export interface View {
   selected: number | null;
   hover: Vec | null;
+  cursor?: Vec | null;
   fx: FX[];
   /** while set, drawn instead of s.pieces' real positions (mid-tween) */
   posOverrides?: PosOverrides;
@@ -55,34 +56,70 @@ export function draw(ctx: CanvasRenderingContext2D, s: FightState, v: View, time
   for (let y = 0; y < s.h; y++) {
     for (let x = 0; x < s.w; x++) {
       ctx.fillStyle = (x + y) % 2 === 0 ? grassA : grassB;
-      ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+      const left = x * TILE;
+      const top = y * TILE;
+      ctx.fillRect(left, top, TILE, TILE);
+      ctx.fillStyle = '#fff9b52b';
+      ctx.fillRect(left, top, TILE, 1);
+      ctx.fillStyle = '#355d382b';
+      ctx.fillRect(left, top + TILE - 1, TILE, 1);
+      ctx.fillRect(left + TILE - 1, top, 1, TILE);
+      // Fixed tufts and pollen, independent of both the clock and run RNG.
+      const seed = ((x + 5) * 863 + (y + 9) * 443 + x * y * 107);
+      const gx = left + 2 + seed % 11;
+      const gy = top + 3 + (seed >> 4) % 10;
+      ctx.fillStyle = '#35613736';
+      ctx.fillRect(gx, gy, 2, 1);
+      ctx.fillRect(gx - 1, gy - 1, 1, 1);
+      if (seed % 3) ctx.fillRect(gx + 2, gy - 1, 1, 1);
+      ctx.fillStyle = '#fffeb74f';
+      ctx.fillRect(left + 14 - seed % 12, top + 13 - (seed >> 3) % 11, 1, 1);
+      ctx.fillRect(left + 12 - seed % 11, top + 12 - (seed >> 3) % 11, 1, 1);
     }
+  }
+
+  for (const p of s.flowers) {
+    const x = p.x * TILE, y = p.y * TILE;
+    const occupied = pieceAt(s, p.x, p.y);
+    const color = s.path === 'sun' ? '#ffda47' : s.path === 'wind' ? '#59ecff' : '#fd8bba';
+    ctx.fillStyle = color + '55';
+    ctx.fillRect(x + 1, y + 1, 14, 14);
+    if (occupied) {
+      corners(ctx, p.x, p.y, color);
+      continue;
+    }
+    ctx.fillStyle = '#3b8753';
+    ctx.fillRect(x + 7, y + 8, 2, 5);
+    ctx.fillRect(x + 4, y + 10, 3, 2);
+    ctx.fillRect(x + 9, y + 10, 3, 2);
+    const fy = y + Math.round(Math.sin(time / 490) * 0.55);
+    for (const d of [1, 0]) {
+      ctx.fillStyle = d ? (s.path === 'sun' ? '#bf6826' : s.path === 'wind' ? '#15509a' : '#a93770') : color;
+      ctx.fillRect(x + 6, fy + 2 + d, 4, 8);
+      ctx.fillRect(x + 4, fy + 4 + d, 8, 4);
+    }
+    ctx.fillStyle = '#fffdd1';
+    ctx.fillRect(x + 6, fy + 5, 4, 2);
+    ctx.fillRect(x + 7, fy + 4, 2, 4);
+    ctx.fillRect(x + 12, fy + 2, 1, 1);
+    ctx.fillRect(x + 2, fy + 8, 1, 1);
   }
 
   // enemy telegraphs: arrow + marked target square
   const telegraphs = v.telegraphOverride ?? s.telegraphs;
+  const endangered = new Set<number>();
   for (const t of telegraphs) {
     const e = s.pieces.find((p) => p.id === t.pieceId);
     if (!e) continue;
     // a forked or pinned creature isn't going anywhere: the twig/thorn on it
     // is the whole story, and an arrow next to it would be a broken promise
     if (e.stunned || isPinned(s, e)) continue;
-    if (t.veiled && !v.revealVeiled) {
-      // shrouded: it HAS committed — the player just doesn't get the arrow
-      questionGlyph(ctx, e.x, e.y);
-      continue;
-    }
-    if (!t.to) {
-      // nowhere to go. The Heart digging in is a stand, not a nap — it gets
-      // bracing roots; everyone else gets an honest snooze.
-      if (e.kind === 'heart') digGlyph(ctx, e.x, e.y);
-      else sleepGlyph(ctx, e.x, e.y);
-      continue;
-    }
+    if ((t.veiled && !v.revealVeiled) || !t.to) continue;
     // red only for a real attack: a friend on the target square that this
     // enemy actually threatens. A friend merely blocking a pawn's forward
     // step stays purple — that arrow is going to bonk, not bite.
-    const from = v.posOverrides?.get(e.id) ?? e;
+    if (v.posOverrides?.has(e.id)) continue;
+    const from = e;
     const aims = t.alt ? [t.to, t.alt] : [t.to];
     for (const aim of aims) {
       // A slider takes the first friend anywhere along its committed ray — even
@@ -94,15 +131,16 @@ export function draw(ctx: CanvasRenderingContext2D, s: FightState, v: View, time
         if (lane.bite) {
           // a friend sits on the lane now — the slider takes the first one it
           // reaches, so the arrow lands where it bites.
-          arrow(ctx, from, lane.end, '#e05252');
-          corners(ctx, lane.end.x, lane.end.y, '#e05252');
+          endangered.add(lane.end.y * s.w + lane.end.x);
+          arrow(ctx, from, lane.end, '#d72c47');
+          corners(ctx, lane.end.x, lane.end.y, '#d72c47');
         } else {
           // quiet move: it *covers* the whole lane but will actually step onto
           // the committed square `aim`. Arrow to where it moves; wash the
           // overshoot it still bites (the "could pounce here" read) so the
           // whole rank/file/diagonal still reads as dangerous.
-          arrow(ctx, from, aim, '#7a5fae');
-          corners(ctx, aim.x, aim.y, '#7a5fae');
+          arrow(ctx, from, aim, '#772eaa');
+          corners(ctx, aim.x, aim.y, '#772eaa');
           laneWash(ctx, aim, lane.end);
         }
         continue;
@@ -110,7 +148,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: FightState, v: View, time
       const occ = pieceAt(s, aim.x, aim.y);
       const targetsFriend =
         occ?.side === 'friend' && threatsFor(s, e).some((q) => q.x === aim.x && q.y === aim.y);
-      const col = targetsFriend ? '#e05252' : '#7a5fae';
+      if (targetsFriend) endangered.add(aim.y * s.w + aim.x);
+      const col = targetsFriend ? '#d72c47' : '#772eaa';
       arrow(ctx, from, aim, col);
       corners(ctx, aim.x, aim.y, col);
     }
@@ -147,8 +186,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: FightState, v: View, time
         } else if (occ) {
           // a catch: brackets, not a dot — the square already has a face in it
           corners(ctx, m.x, m.y, '#ffd966');
+        } else if (s.flowers.some((f) => f.x === m.x && f.y === m.y)) {
+          corners(ctx, m.x, m.y, '#fffbd8');
         } else {
-          ctx.fillStyle = '#241533';
+          ctx.fillStyle = '#584118';
           ctx.fillRect(m.x * TILE + 7, m.y * TILE + 7, 4, 4);
           ctx.fillStyle = '#ffd966';
           ctx.fillRect(m.x * TILE + 6, m.y * TILE + 6, 4, 4);
@@ -161,16 +202,13 @@ export function draw(ctx: CanvasRenderingContext2D, s: FightState, v: View, time
   // hover: everywhere the tapped creature could reach — deliberately styled
   // apart from the committed-attack marker (soft wash + center dot, no
   // corners/arrow) so "could pounce here" never reads as "will move here".
-  // Pawns' empty diagonals aren't shown — an empty square nothing can be
-  // taken from reads as noise, not information.
   if (v.hover) {
     const p = pieceAt(s, v.hover.x, v.hover.y);
-    if (p) {
+    if (p && v.selected == null) {
       const bramble = p.side === 'bramble';
       const wash = bramble ? 'rgba(224, 122, 82, 0.22)' : 'rgba(120, 170, 255, 0.22)';
       const dot = bramble ? '#e07a52' : '#78aaff';
       for (const t of threatsFor(s, p)) {
-        if (isPawn(p.kind) && t.x !== p.x && !pieceAt(s, t.x, t.y)) continue;
         ctx.fillStyle = wash;
         ctx.fillRect(t.x * TILE + 1, t.y * TILE + 1, TILE - 2, TILE - 2);
         ctx.fillStyle = dot;
@@ -191,29 +229,43 @@ export function draw(ctx: CanvasRenderingContext2D, s: FightState, v: View, time
 
   // pieces, with a 1px integer idle bob (never fractional — pixel grid is sacred).
   // A carried piece goes last: it should pass over its neighbours, not under.
-  const order =
-    v.carried == null
-      ? s.pieces
-      : [...s.pieces.filter((p) => p.id !== v.carried), ...s.pieces.filter((p) => p.id === v.carried)];
+  const order = v.posOverrides ? [...s.pieces].sort((a, b) =>
+    Number(v.posOverrides!.has(a.id)) - Number(v.posOverrides!.has(b.id))) : s.pieces;
+  const inspected = v.hover && pieceAt(s, v.hover.x, v.hover.y);
   for (const p of order) {
-    const pos = v.posOverrides?.get(p.id) ?? p;
+    const motion = v.posOverrides?.get(p.id);
+    const pos = motion ?? p;
     const px = Math.round(pos.x * TILE);
     const py = Math.round(pos.y * TILE);
-    // no ground marker — the sprites themselves carry the team read
-    // (warm critters vs. dusky plants), and anything painted under the feet
-    // ends up looking like a plinth
-    const bob = (Math.floor(time / 450) + p.id) % 2 === 0 ? 0 : -1;
-    drawSprite(ctx, p.kind, px + 2, py + 2 + bob);
-    // the rank chip rides along the tile's bottom edge, not on the critter, so
-    // it stays put while they bob — a steady place to read "these two are the
-    // same". Inset from the corner so it never buries a selection marker.
-    drawRankBadge(ctx, p.kind, p.side, px + 2, py + 11);
+    const bob = Math.sin(time / 410 + p.id * 2) > 0.57 ? 1 : 0;
+    const lift = motion?.lift ?? (v.selected === p.id ? 1 : bob);
+    const inset = Math.min(3, Math.floor(lift / 3));
+    ctx.fillStyle = '#25422e55';
+    ctx.fillRect(px + 3 + inset, py + 12, 10 - inset * 2, 2);
+    ctx.fillRect(px + 5 + inset, py + 14, 6 - inset * 2, 1);
+    drawSprite(ctx, p.kind, px + 2, py + 2 - lift, motion?.squash);
+    if (inspected && !v.carried && RANK_BADGE[p.kind]?.join() === RANK_BADGE[inspected.kind]?.join())
+      drawRankBadge(ctx, p.kind, p.side, px, py + 11);
+    // Keep the warning visible even when an adjacent attacker obscures
+    // most of its own arrow. Shrouded plans never contribute to this set.
+    if (!motion && endangered.has(p.y * s.w + p.x))
+      glyph(ctx, ['##','##','##','##','..','##'], px + 13, py, '#ed1436');
+    const plan = telegraphs.find(t => t.pieceId === p.id);
+    if (plan && !motion && !p.stunned && !isPinned(s, p)) {
+      if (plan.veiled && !v.revealVeiled) questionGlyph(ctx, p.x, p.y);
+      else if (!plan.to) {
+        if (p.kind === 'heart') digGlyph(ctx, p.x, p.y);
+        else sleepGlyph(ctx, p.x, p.y);
+      }
+    }
     // held fast: a forked creature wears the twig, a pinned one the thorn —
     // the trinket's own icon, so the badge in the header and the mark on the
     // board read as one thing
     if (p.side === 'bramble' && p.stunned) pixelIcon(ctx, 'twig', px + 5, py - 5);
     else if (p.side === 'bramble' && isPinned(s, p)) pixelIcon(ctx, 'thorn', px + 5, py - 5);
   }
+
+  if (v.cursor) corners(ctx, v.cursor.x, v.cursor.y, '#fffefa');
 
   // capture / shaken / blocked effects
   for (const f of v.fx) {
@@ -223,19 +275,25 @@ export function draw(ctx: CanvasRenderingContext2D, s: FightState, v: View, time
     }
     const cx = f.at.x * TILE + 8;
     const cy = f.at.y * TILE + 8;
-    const r = 1 + Math.floor(f.t / 4);
+    const progress = f.t / FX_LIFE[f.kind];
     const cols =
       f.kind === 'poof'
         ? ['#f0b0c0', '#f2f0e4', '#ffd966']
         : f.kind === 'bonk'
           ? ['#ffd966', '#f2f0e4']
           : ['#b8c4d8', '#8a94a8'];
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const px = cx + Math.round(Math.cos(a) * r);
-      const py = cy + Math.round(Math.sin(a) * r);
-      ctx.fillStyle = cols[(i + f.t) % cols.length];
-      ctx.fillRect(px, py, 1, 1);
+    // A ballistic spray with drag, gravity and a short bounce on the turf.
+    for (let i = 0; i < 12; i++) {
+      const speed = (i % 3) * 5 + 11;
+      const vx = Math.cos(i * 2.4) * speed;
+      const vy = 13 + (i % 5) * 7;
+      const impact = vy / 52;
+      const fall = progress - impact;
+      const height = fall < 0 ? -52 * progress * fall : Math.max(0, fall * (0.32 * vy - 52 * fall));
+      const px = cx + Math.round(vx * progress * (1 - progress / 2));
+      const py = cy + Math.round(4 - height + Math.sin(i) * progress * 6);
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.fillRect(px, py, progress < 0.68 ? 2 : 1, 1);
     }
   }
 }
@@ -373,7 +431,7 @@ function laneWash(ctx: CanvasRenderingContext2D, from: Vec, end: Vec) {
   for (let step = 0; step < 32; step++) {
     ctx.fillStyle = 'rgba(122, 95, 174, 0.20)';
     ctx.fillRect(x * TILE + 1, y * TILE + 1, TILE - 2, TILE - 2);
-    ctx.fillStyle = '#7a5fae';
+    ctx.fillStyle = '#772eaa';
     ctx.fillRect(x * TILE + 7, y * TILE + 7, 2, 2);
     if (x === end.x && y === end.y) break;
     x += dx;
@@ -423,7 +481,7 @@ function arrow(ctx: CanvasRenderingContext2D, from: Vec, to: Vec, col: string) {
     const uy = (b.y - a.y) / dist;
     const last = i === pts.length - 2;
     const start = i === 0 ? 6 : 3; // clear the mover's own sprite first
-    const end = last ? dist - 7 : dist - 2; // leave room for the head / elbow
+    const end = last ? dist - 4 : dist - 2; // leave room for the head / elbow
     for (let d = start; d <= end; d += 4) {
       ctx.fillRect(Math.round(a.x + ux * d) - 1, Math.round(a.y + uy * d) - 1, 2, 2);
     }
@@ -434,8 +492,8 @@ function arrow(ctx: CanvasRenderingContext2D, from: Vec, to: Vec, col: string) {
 
 /** Crisp pixel arrowhead pointing along an axis or diagonal (sx,sy ∈ -1..1). */
 function arrowHead(ctx: CanvasRenderingContext2D, at: Vec, sx: number, sy: number) {
-  const tx = at.x - sx * 4;
-  const ty = at.y - sy * 4;
+  const tx = at.x - sx;
+  const ty = at.y - sy;
   const px = -sy;
   const py = sx;
   for (let i = 0; i < 4; i++) {
