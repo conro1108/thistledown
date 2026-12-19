@@ -4,7 +4,7 @@ A cozy pixel-art tactics roguelike. Lead a band of meadow critters against the
 Bramble — every friend moves in a pattern you might just recognize, but nobody
 here has ever heard of chess.
 
-**Play it: [thistledown.connorrowe.dev](https://thistledown.connorrowe.dev)** — built
+**Play it: [overgrown.connorrowe.dev](https://overgrown.connorrowe.dev)** — built
 for a phone, works anywhere.
 
 | | | |
