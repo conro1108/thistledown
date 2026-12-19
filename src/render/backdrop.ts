@@ -10,7 +10,8 @@ let key = '';
 export function drawBackdrop(c: CanvasRenderingContext2D, w: number, h: number, time: number,
   title: boolean, tint: string) {
   const art = title ? valley : glade;
-  if (!art.naturalWidth) return;
+  // A PNG reports its dimensions before it can be drawn. Don't cache an empty scene.
+  if (!art.complete || !art.naturalWidth) return;
   const next = [w,h,title,tint].join('/');
   if (key !== next) {
     key = next;
